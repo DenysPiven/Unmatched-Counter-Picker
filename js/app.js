@@ -301,39 +301,53 @@ function renderMatchInfo() {
   box.hidden = chips.length === 0;
 }
 
-/** Big win-chance card once both final fighters are known. */
-function renderOdds() {
-  const panel = $("#odds-panel");
-  const me = S.final.me;
-  const opp = S.final.opp;
-  panel.hidden = !(me && opp);
-  if (panel.hidden) return;
-
+/** Fills `panel` with the big win-chance card for me vs opp (optionally on a map). */
+function fillOdds(panel, me, opp, { map = null, skipped = false } = {}) {
   let rate;
   let sub;
-  if (S.map) {
-    rate = mapRecs(S, [S.map], ctx()).list[0].rate;
-    sub = `on ${S.map}`;
+  if (map) {
+    rate = mapRecs({ final: { me, opp } }, [map], ctx()).list[0].rate;
+    sub = `on ${map}`;
   } else {
     const h = headToHead(me, opp, ctx());
     rate = h.rate;
-    sub = S.mapSkipped
-      ? "map skipped · average map"
-      : `average map · ${h.games > 0 ? `${h.games} league games` : "tier estimate"}`;
+    const games = h.games > 0 ? `${h.games} league games` : "tier estimate";
+    sub = skipped ? `map skipped · ${games}` : `average map · ${games}`;
   }
   const pct = Math.round(rate * 100);
-  $("#odds-title").textContent = `${heroLabel(me)} vs ${heroLabel(opp)}`;
-  $("#odds-sub").textContent = sub;
-  const big = $("#odds-me");
-  big.textContent = `${pct}%`;
-  big.className = `odds-pct ${pctClass(rate)}`;
-  $("#odds-opp").textContent = `${100 - pct}%`;
-  $("#odds-bar-me").style.width = `${pct}%`;
-  const bar = $(".odds-bar");
-  bar.classList.toggle("bad", rate <= 0.47);
-  bar.classList.toggle("mid", rate > 0.47 && rate < 0.53);
-  $("#odds-label-me").textContent = `You · ${heroLabel(me)}`;
-  $("#odds-label-opp").textContent = `${heroLabel(opp)} · Opp`;
+
+  const head = el("div", "odds-head");
+  head.append(
+    el("span", "odds-title", `${heroLabel(me)} vs ${heroLabel(opp)}`),
+    el("span", "odds-sub", sub)
+  );
+  const big = el("div", "odds-big");
+  big.append(
+    el("span", `odds-pct ${pctClass(rate)}`, `${pct}%`),
+    el("span", "odds-vs", "vs"),
+    el("span", "odds-pct odds-opp", `${100 - pct}%`)
+  );
+  const bar = el("div", "odds-bar");
+  if (rate <= 0.47) bar.classList.add("bad");
+  else if (rate < 0.53) bar.classList.add("mid");
+  const fill = el("span", "bar-me");
+  fill.style.width = `${pct}%`;
+  bar.append(fill, el("span", "bar-opp"));
+  const labels = el("div", "odds-labels");
+  labels.append(
+    el("span", null, `You · ${heroLabel(me)}`),
+    el("span", null, `${heroLabel(opp)} · Opp`)
+  );
+  panel.replaceChildren(head, big, bar, labels);
+}
+
+/** Big win-chance card once both final fighters are known. */
+function renderOdds() {
+  const panel = $("#odds-panel");
+  panel.hidden = !(S.final.me && S.final.opp);
+  if (!panel.hidden) {
+    fillOdds(panel, S.final.me, S.final.opp, { map: S.map, skipped: S.mapSkipped });
+  }
 }
 
 function renderTeams() {
@@ -839,6 +853,146 @@ function renderPoolCount() {
 
 /* ---------------- Render + events ---------------- */
 
+/* ---------------- Matchup lookup tab ---------------- */
+
+const LOOKUP_KEY = "unmatched-lookup-v1";
+const lookup = { me: null, opp: null, map: null, skipped: false, picking: "me", showAll: false };
+
+function saveLookup() {
+  const { me, opp, map, skipped } = lookup;
+  safeSet(LOOKUP_KEY, JSON.stringify({ me, opp, map, skipped }));
+}
+
+function loadLookup() {
+  try {
+    const saved = JSON.parse(safeGet(LOOKUP_KEY) || "{}");
+    for (const k of ["me", "opp"]) if (DATA.heroes[saved[k]]) lookup[k] = saved[k];
+    if (DATA.maps.includes(saved.map)) lookup.map = saved.map;
+    lookup.skipped = !!saved.skipped;
+    lookup.picking = !lookup.me ? "me" : !lookup.opp ? "opp" : null;
+  } catch {
+    /* ignore */
+  }
+}
+
+function renderLookupSlot(side) {
+  const btn = $(side === "me" ? "#lk-me" : "#lk-opp");
+  const slug = lookup[side];
+  btn.classList.toggle("empty", !slug);
+  btn.classList.toggle("active", lookup.picking === side);
+  const role = el("span", "lk-role", side === "me" ? "You" : "Opponent");
+  const name = el("span", "lk-name");
+  if (slug) name.append(tierBadge(heroTier(slug)), el("span", null, heroLabel(slug)));
+  else name.textContent = "Tap to choose";
+  btn.replaceChildren(role, name);
+}
+
+function renderLookupPicker() {
+  const picker = $("#lk-picker");
+  picker.hidden = !lookup.picking;
+  if (picker.hidden) return;
+  $("#lk-picker-title").textContent =
+    lookup.picking === "me" ? "Choose your fighter" : "Choose opponent's fighter";
+  const grid = $("#lk-grid");
+  grid.replaceChildren();
+  const q = $("#lk-search").value.trim().toLowerCase();
+  const other = lookup.picking === "me" ? lookup.opp : lookup.me;
+  const pool = sortSlugs(allHeroSlugs()).filter(
+    (h) => h !== other && (!q || heroLabel(h).toLowerCase().includes(q))
+  );
+  if (!pool.length) {
+    grid.appendChild(el("p", "grid-empty", "No fighter matches your search."));
+    return;
+  }
+  for (const slug of pool) {
+    const btn = el("button", "hero-btn");
+    btn.type = "button";
+    if (slug === lookup[lookup.picking]) btn.classList.add("selected");
+    btn.append(tierBadge(heroTier(slug)), el("span", null, heroLabel(slug)));
+    btn.addEventListener("click", () => {
+      lookup[lookup.picking] = slug;
+      $("#lk-search").value = "";
+      lookup.picking = !lookup.me ? "me" : !lookup.opp ? "opp" : null;
+      lookup.showAll = false;
+      saveLookup();
+      renderLookup();
+      if (!lookup.picking) $("#lk-odds").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    grid.appendChild(btn);
+  }
+}
+
+function renderLookup() {
+  renderLookupSlot("me");
+  renderLookupSlot("opp");
+  renderLookupPicker();
+
+  const ready = lookup.me && lookup.opp;
+  const odds = $("#lk-odds");
+  odds.hidden = !ready;
+  $("#lk-maps").hidden = !ready;
+  if (!ready) return;
+  fillOdds(odds, lookup.me, lookup.opp, { map: lookup.map, skipped: lookup.skipped });
+
+  $("#lk-skip").classList.toggle("selected", lookup.skipped && !lookup.map);
+  const list = $("#lk-map-list");
+  list.replaceChildren();
+  const rows = mapRecs({ final: { me: lookup.me, opp: lookup.opp } }, DATA.maps, ctx()).list;
+  const shown = lookup.showAll ? rows : rows.slice(0, REC_SHORT);
+  shown.forEach((r, i) => {
+    const li = recCard({
+      rank: i + 1,
+      name: r.map,
+      pct: r.rate,
+      sub: "you win",
+      reason: r.note,
+      onClick: () => {
+        lookup.map = lookup.map === r.map ? null : r.map;
+        lookup.skipped = false;
+        saveLookup();
+        renderLookup();
+        $("#lk-odds").scrollIntoView({ behavior: "smooth", block: "center" });
+      },
+    });
+    if (r.map === lookup.map) li.firstChild.classList.add("selected");
+    list.appendChild(li);
+  });
+  const more = $("#lk-more");
+  more.hidden = rows.length <= REC_SHORT;
+  more.textContent = lookup.showAll ? "Show fewer" : `Show all ${rows.length} maps (worst last)`;
+}
+
+function bindLookup() {
+  for (const side of ["me", "opp"]) {
+    $(side === "me" ? "#lk-me" : "#lk-opp").addEventListener("click", () => {
+      lookup.picking = lookup.picking === side ? null : side;
+      renderLookup();
+      if (lookup.picking) $("#lk-search").focus({ preventScroll: true });
+    });
+  }
+  $("#lk-swap").addEventListener("click", () => {
+    [lookup.me, lookup.opp] = [lookup.opp, lookup.me];
+    saveLookup();
+    renderLookup();
+  });
+  $("#lk-search").addEventListener("input", renderLookupPicker);
+  $("#lk-search").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const first = $("#lk-grid .hero-btn");
+    if (first) first.click();
+  });
+  $("#lk-skip").addEventListener("click", () => {
+    lookup.map = null;
+    lookup.skipped = true;
+    saveLookup();
+    renderLookup();
+  });
+  $("#lk-more").addEventListener("click", () => {
+    lookup.showAll = !lookup.showAll;
+    renderLookup();
+  });
+}
+
 function render() {
   renderSetup();
   renderTeams();
@@ -857,7 +1011,12 @@ function bindUi() {
         b.setAttribute("aria-selected", String(b.dataset.tab === tab));
       });
       $("#panel-draft").hidden = tab !== "draft";
+      $("#panel-matchup").hidden = tab !== "matchup";
       $("#panel-pool").hidden = tab !== "pool";
+      $("#topbar").hidden = tab !== "draft";
+      if (tab === "draft") renderTopbar();
+      else document.documentElement.style.setProperty("--topbar-h", "0px");
+      if (tab === "matchup") renderLookup();
       window.scrollTo({ top: 0 });
     });
   });
@@ -967,6 +1126,8 @@ async function init() {
   if (match.log.length > buildSteps(match.leader, match.log).length) match.log = [];
   recompute();
   bindUi();
+  loadLookup();
+  bindLookup();
   renderPoolTab();
   render();
   loadUpdatedDate();

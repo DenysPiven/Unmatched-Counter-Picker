@@ -1025,3 +1025,89 @@ svg {
   grid-template-columns: 1fr;
   margin: 0 0 8px;
 }
+
+/* ---------- Matchup lookup ---------- */
+
+.lookup-slots {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.lookup-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.lookup-slot .lk-role {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.lk-me .lk-role { color: var(--me); }
+.lk-opp .lk-role { color: var(--opp); }
+
+.lookup-slot .lk-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lookup-slot.empty .lk-name {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.lookup-slot.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+#lk-swap {
+  align-self: center;
+  padding: 0;
+}
+
+.lk-picker {
+  margin-top: 10px;
+}
+
+.rec-item.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+
+.btn.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hero-btn.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.topbar[hidden] {
+  display: none;
+}
+
+body:has(.topbar[hidden]) main {
+  padding-top: calc(env(safe-area-inset-top) + 12px);
+}

@@ -60,25 +60,7 @@
         <div id="match-info" class="match-info" hidden></div>
       </section>
 
-      <section class="panel odds-panel" id="odds-panel" hidden>
-        <div class="odds-head">
-          <span id="odds-title" class="odds-title"></span>
-          <span id="odds-sub" class="odds-sub"></span>
-        </div>
-        <div class="odds-big">
-          <span id="odds-me" class="odds-pct"></span>
-          <span class="odds-vs">vs</span>
-          <span id="odds-opp" class="odds-pct odds-opp"></span>
-        </div>
-        <div class="odds-bar" aria-hidden="true">
-          <span id="odds-bar-me" class="bar-me"></span>
-          <span class="bar-opp"></span>
-        </div>
-        <div class="odds-labels">
-          <span id="odds-label-me"></span>
-          <span id="odds-label-opp"></span>
-        </div>
-      </section>
+      <section class="panel odds-panel" id="odds-panel" hidden></section>
 
       <section class="panel">
         <h2 id="rec-title">Recommendations</h2>
@@ -103,6 +85,38 @@
           </div>
           <div id="hero-grid" class="hero-grid"></div>
         </div>
+      </section>
+    </div>
+
+    <div id="panel-matchup" class="tab-panel" hidden>
+      <section class="panel">
+        <h2>Look up a matchup</h2>
+        <div class="lookup-slots">
+          <button type="button" id="lk-me" class="lookup-slot lk-me" data-side="me"></button>
+          <button type="button" id="lk-swap" class="icon-btn" aria-label="Swap fighters">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>
+          </button>
+          <button type="button" id="lk-opp" class="lookup-slot lk-opp" data-side="opp"></button>
+        </div>
+        <div id="lk-picker" class="lk-picker" hidden>
+          <p id="lk-picker-title" class="hint"></p>
+          <div class="search-wrap">
+            <input type="search" id="lk-search" class="search" placeholder="Search fighter…" autocomplete="off" enterkeyhint="search" />
+          </div>
+          <div id="lk-grid" class="hero-grid"></div>
+        </div>
+      </section>
+
+      <section class="panel odds-panel" id="lk-odds" hidden></section>
+
+      <section class="panel" id="lk-maps" hidden>
+        <h2>Map</h2>
+        <p class="hint lk-map-hint">Pick a map to see its effect, or skip it.</p>
+        <div class="rec-actions single">
+          <button type="button" id="lk-skip" class="btn secondary">Skip map</button>
+        </div>
+        <ol id="lk-map-list" class="rec-list"></ol>
+        <button type="button" id="lk-more" class="btn ghost full" hidden>Show more</button>
       </section>
     </div>
 
@@ -159,6 +173,10 @@
     <button type="button" class="tab active" data-tab="draft" role="tab">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/></svg>
       Draft
+    </button>
+    <button type="button" class="tab" data-tab="matchup" role="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M2 20c0-3 2.2-5 5-5s5 2 5 5"/><path d="M12 20c0-3 2.2-5 5-5s5 2 5 5"/></svg>
+      Matchup
     </button>
     <button type="button" class="tab" data-tab="pool" role="tab">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>

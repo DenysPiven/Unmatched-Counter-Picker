@@ -28,7 +28,9 @@ Mirror the real-life tournament flow step by step — tap your own choices, tap 
 
 Once both final fighters are known, a big **win-chance card** (colored % + bar) shows your odds — on the picked map if there is one.
 
-**Undo** works on every step (top bar). **Excluded** tab: fighters and maps you don't have.
+**Undo** works on every step (top bar).
+
+**Matchup** tab: just look up any pair — choose your fighter and the opponent's, then pick a map or skip it to see the win-chance card and every map ranked for that pair. **Excluded** tab: fighters and maps you don't have.
 
 ## Data
 
