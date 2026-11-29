@@ -4,8 +4,8 @@
  * 2. 4 + 4 picks alternating, leader first
  * 3. Each bans one opponent fighter, leader first
  * 4. Secret self-ban (one each) → 2 fighters left per side
- * 5. Leader chooses which of the follower's 2 the follower plays
- * 6. Follower chooses which of the leader's 2 the leader plays
+ * 5. Leader bans one of the follower's last 2 — the other one plays
+ * 6. Follower bans one of the leader's last 2 — the other one plays
  * 7. Leader picks a map; follower may veto once; leader re-picks (final)
  * 8. Follower chooses turn order (who moves first)
  *
@@ -50,7 +50,6 @@ export function deriveState(leader, log = []) {
     team: { me: [], opp: [] },
     bans: { me: [], opp: [] },
     secret: { me: null, opp: null },
-    out: { me: null, opp: null },
     final: { me: null, opp: null },
     map: null,
     vetoedMap: null,
@@ -75,12 +74,10 @@ export function deriveState(leader, log = []) {
         s.secret[a] = value;
         break;
       case "choose": {
-        s.final[o] = value;
-        const rest = remaining(s, o).filter((h) => h !== value);
-        for (const h of rest) {
-          s.bans[o].push(h);
-          s.out[o] = h;
-        }
+        // Final ban: the tapped fighter is banned, the last one left plays.
+        s.bans[o].push(value);
+        const rest = remaining(s, o);
+        if (rest.length === 1) s.final[o] = rest[0];
         break;
       }
       case "map":

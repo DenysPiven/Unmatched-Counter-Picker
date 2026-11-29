@@ -23,7 +23,7 @@ import {
   getExcludedMaps,
 } from "./pool.js?v=dev";
 
-const STORAGE_KEY = "unmatched-match-v3";
+const STORAGE_KEY = "unmatched-match-v4";
 const UI_KEY = "unmatched-ui-v1";
 const REC_SHORT = 5;
 
@@ -203,9 +203,7 @@ function stepLabel(step) {
         ? "Secret self-ban · hide screen"
         : "Secret self-ban · their choice";
     case "choose":
-      return step.actor === "me"
-        ? "Choose who opponent plays"
-        : "Opponent chooses who you play";
+      return `Final ban · ${roleName(step.actor)}`;
     case "map":
       return `${step.repick ? "Map re-pick" : "Map pick"} · ${roleName(step.actor)}`;
     case "veto":
@@ -276,9 +274,6 @@ function renderTeamSlots(list, side) {
     if (S.final[side] === slug) {
       li.classList.add("final");
       tag = el("span", "slot-tag tag-plays", "plays");
-    } else if (S.out[side] === slug) {
-      li.classList.add("banned");
-      tag = el("span", "slot-tag tag-out", "out");
     } else if (S.bans[side].includes(slug)) {
       li.classList.add("banned");
       const secret = S.secret[side] === slug;
@@ -398,28 +393,35 @@ function renderDraftRecs(list) {
 function renderChooseRecs() {
   const you = S.step.actor === "me";
   const isLeaderStep = !S.final.me && !S.final.opp;
-  $("#rec-title").textContent = you ? "Pick their fighter" : "They'll likely give you";
+  const pool = heroPoolForStep(S, []);
+  $("#rec-title").textContent = you ? "Ban one of their last 2" : "They'll likely ban";
   if (isLeaderStep) {
     setRecHint(
       you
-        ? "You choose which of their 2 they play. Then they choose yours — so assume they hand you your worse option."
-        : "Opponent chooses which of your 2 you play. Then you choose theirs."
+        ? "Ban one of their 2 — the other one plays. Then they ban one of yours, so assume you're left with your worse fighter."
+        : "Opponent bans one of your 2 — the other one plays. Then you ban one of theirs."
     );
   } else {
     setRecHint(
       you
-        ? "Choose which of their 2 fighters they play."
-        : "Opponent chooses which of your 2 you play."
+        ? "Ban one of their 2 — the other one plays."
+        : "Opponent bans one of your 2 — the other one plays."
     );
   }
-  return chooseRecs(S, ctx()).map((r) => ({
-    tier: heroTier(r.hero),
-    name: heroLabel(r.hero),
-    pct: r.rate,
-    sub: "you win",
-    reason: `${r.note} · ${r.games > 0 ? `${r.games} league games` : "tier estimate"}`,
-    onClick: () => act(r.hero),
-  }));
+  // chooseRecs ranks who ends up playing; the ban target is the other fighter.
+  return chooseRecs(S, ctx()).map((r) => {
+    const target = pool.find((h) => h !== r.hero) ?? r.hero;
+    return {
+      tier: heroTier(target),
+      name: heroLabel(target),
+      pct: r.rate,
+      sub: "you win",
+      reason: `${heroLabel(r.hero)} plays · ${r.note} · ${
+        r.games > 0 ? `${r.games} league games` : "tier estimate"
+      }`,
+      onClick: () => act(target),
+    };
+  });
 }
 
 function mapCards(rows, oppTurn) {
@@ -596,7 +598,7 @@ function renderGrid() {
     pick: "pick",
     ban: "ban",
     "self-ban": "self-ban",
-    choose: "choice",
+    choose: "ban",
     map: "map",
   }[step.kind];
   $("#grid-title").textContent = you ? `Tap your ${verb}` : `Tap opponent's ${verb}`;

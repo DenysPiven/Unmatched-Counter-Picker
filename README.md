@@ -21,8 +21,8 @@ Mirror the real-life tournament flow step by step — tap your own choices, tap 
 2. **Draft** — 4 + 4 picks alternating, leader first. Grid: sort A–Z or by tier, search, Enter picks the first match.
 3. **Bans** — each bans one opponent fighter, leader first.
 4. **Secret self-ban** — both drop one of their own (record yours first, then theirs after the reveal). 2 left each.
-5. **Leader chooses** which of the follower's 2 the follower plays (minimax: assumes the follower then hands you your worse fighter).
-6. **Follower chooses** which of the leader's 2 the leader plays.
+5. **Leader's final ban** — bans one of the follower's last 2; the other one plays (minimax: assumes the follower then leaves you your worse fighter).
+6. **Follower's final ban** — bans one of the leader's last 2; the other one plays.
 7. **Map** — leader picks, follower may veto once, leader re-picks (final). Suggestions use per-fighter map stats.
 8. **Turn order** — follower chooses who moves first.
 

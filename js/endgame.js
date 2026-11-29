@@ -1,4 +1,4 @@
-/** Steps 5–8: choosing the opponent's fighter, map pick / veto. */
+/** Steps 5–8: final bans (who plays), map pick / veto. */
 import { scoreVsTeamWeighted, matchupPrior } from "./engine.js?v=dev";
 
 /** Pseudo-games that shrink thin per-map samples toward the fighter's overall WR. */
@@ -44,7 +44,7 @@ export function chooseRecs(s, ctx) {
         out.push({
           hero: x,
           rate: worst.rate,
-          note: `they'll likely give you ${label(worst.y)}`,
+          note: `then they'll likely leave you ${label(worst.y)}`,
           games: worst.games,
         });
       }
@@ -69,7 +69,7 @@ export function chooseRecs(s, ctx) {
         out.push({
           hero: y,
           rate: best.rate,
-          note: `then you give them ${label(best.x)}`,
+          note: `then you leave them ${label(best.x)}`,
           games: best.games,
         });
       }
