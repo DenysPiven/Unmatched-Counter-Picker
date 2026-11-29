@@ -35,10 +35,16 @@
   <main>
     <div id="panel-draft" class="tab-panel">
       <section class="panel setup-panel" id="setup-panel">
-        <div class="segmented" role="radiogroup" aria-label="Your pick order">
-          <button type="button" class="seg" data-leader="me" role="radio">I pick first</button>
-          <button type="button" class="seg" data-leader="opp" role="radio">I pick second</button>
+        <div class="setup-row">
+          <div class="segmented" role="radiogroup" aria-label="Your role">
+            <button type="button" class="seg" data-leader="me" role="radio">I'm leader</button>
+            <button type="button" class="seg" data-leader="opp" role="radio">I'm follower</button>
+          </div>
+          <button type="button" id="btn-random" class="icon-btn" aria-label="Random leader">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
+          </button>
         </div>
+        <p class="hint">Leader picks first and bans first; follower chooses turn order at the end.</p>
         <p id="pool-count" class="hint"></p>
       </section>
 
@@ -51,12 +57,14 @@
           <h2>Opponent</h2>
           <ul id="opp-team" class="slots"></ul>
         </div>
-        <p id="secret-status" class="secret-status" hidden></p>
+        <div id="match-info" class="match-info" hidden></div>
       </section>
 
       <section class="panel">
         <h2 id="rec-title">Recommendations</h2>
+        <p id="rec-hint" class="rec-hint" hidden></p>
         <ol id="rec-list" class="rec-list"></ol>
+        <div id="rec-actions" class="rec-actions" hidden></div>
         <button type="button" id="btn-more" class="btn ghost full" hidden>Show more</button>
       </section>
 
@@ -88,6 +96,15 @@
           <input type="search" id="pool-search" class="search" placeholder="Search fighters…" autocomplete="off" />
         </div>
         <div id="pool-list" class="pool-list"></div>
+      </section>
+      <section class="panel">
+        <h2>Excluded maps</h2>
+        <p class="hint">Checked maps are never suggested or offered (e.g. boards you don't have).</p>
+        <div class="controls-row">
+          <button type="button" id="btn-maps-all" class="btn secondary">Clear all</button>
+        </div>
+        <p id="maps-count" class="hint"></p>
+        <div id="map-pool-list" class="pool-list"></div>
       </section>
       <p class="footer">
         Stats: <a href="https://www.tabletopleague.com/games/unmatched/stats/characters" target="_blank" rel="noopener">UMLeague · Tabletop League</a>

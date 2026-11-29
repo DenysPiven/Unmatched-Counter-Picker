@@ -746,3 +746,97 @@ svg {
     display: none;
   }
 }
+
+/* ---------- Setup / endgame ---------- */
+
+.setup-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.setup-row .segmented {
+  flex: 1;
+}
+
+.setup-row .icon-btn {
+  height: auto;
+  min-height: 52px;
+  color: var(--accent);
+}
+
+.slot .slot-tag.tag-plays {
+  color: var(--me);
+}
+
+.team-opp .slot .slot-tag.tag-plays {
+  color: var(--opp);
+}
+
+.slot .slot-tag.tag-out {
+  color: var(--muted);
+}
+
+.match-info {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.info-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.info-chip.vetoed {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.rec-hint {
+  margin: -4px 0 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.rec-hint strong {
+  color: var(--text);
+}
+
+.rec-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.rec-actions .btn {
+  min-height: 52px;
+}
+
+.btn.recommended {
+  outline: 2px solid var(--me);
+  outline-offset: 2px;
+}
+
+.btn.danger-fill {
+  background: var(--danger);
+  color: #12151c;
+}
+
+.map-btn {
+  justify-content: space-between;
+}
+
+.map-btn .map-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}

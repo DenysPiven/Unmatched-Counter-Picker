@@ -30,6 +30,11 @@ ROW_RE = re.compile(
     re.S,
 )
 RECORD_RE = re.compile(r"\|(\d+)-(\d+)\|")
+MAP_TILE_RE = re.compile(
+    r'data-testid="fighter-map-tile"><span[^>]*title="([^"]+)"(.*?)'
+    r'(?=data-testid="fighter-map-tile"|</ul>|</section>)',
+    re.S,
+)
 TITLE_RE = re.compile(r"<title>([^<]+?)(?:\s+[—–|-]\s|<)")
 
 
@@ -62,6 +67,20 @@ def parse_matchups(page: str) -> dict[str, tuple[int, int]]:
     return out
 
 
+def parse_maps(page: str) -> dict[str, tuple[int, int]]:
+    """map name → (wins, losses) for this fighter."""
+    out: dict[str, tuple[int, int]] = {}
+    for name, inner in MAP_TILE_RE.findall(page):
+        name = html_lib.unescape(name).strip()
+        if name in out:
+            continue
+        text = html_lib.unescape(re.sub(r"<[^>]+>", "|", inner))
+        m = RECORD_RE.search(re.sub(r"\|+", "|", text))
+        if m:
+            out[name] = (int(m.group(1)), int(m.group(2)))
+    return out
+
+
 def write_matrix(path: Path, data: dict[str, dict[str, float]], slugs: list[str]) -> None:
     import csv
 
@@ -83,11 +102,13 @@ def main() -> None:
     print(f"Roster: {len(slugs)} fighters ({len(tier)} rated)")
 
     records: dict[str, dict[str, tuple[int, int]]] = {}
+    map_records: dict[str, dict[str, tuple[int, int]]] = {}
     names: dict[str, str] = {s: t["name"] for s, t in tier.items()}
 
     for i, slug in enumerate(slugs):
         page = fetch(f"{BASE}/{slug}")
         records[slug] = parse_matchups(page)
+        map_records[slug] = parse_maps(page)
         if slug not in names:
             m = TITLE_RE.search(page)
             names[slug] = (
@@ -131,6 +152,16 @@ def main() -> None:
     write_matrix(data_dir / "matchups.csv", win_pct, slugs)
     write_matrix(data_dir / "plays.csv", plays, slugs)
 
+    import csv
+
+    with (data_dir / "maps.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["hero", "map", "wins", "plays"])
+        for hero in slugs:
+            for name, (wins, losses) in sorted(map_records[hero].items()):
+                if wins + losses:
+                    w.writerow([hero, name, wins, wins + losses])
+
     (data_dir / "SOURCE.txt").write_text(
         "Source: Tabletop League / UMLeague\n"
         f"URL: {BASE}\n"
@@ -138,7 +169,8 @@ def main() -> None:
         "Window: last 365 days (Tabletop League default)\n"
         "heroes.csv — names, overall stats, Bradley-Terry tier (bt_pct = 50 + edge)\n"
         "matchups.csv — win % (row vs column)\n"
-        "plays.csv — recorded games per matchup (for weighted stats)\n",
+        "plays.csv — recorded games per matchup (for weighted stats)\n"
+        "maps.csv — fighter W-L per map (hero, map, wins, plays)\n",
         encoding="utf-8",
     )
     roster_py = ROOT / "scripts" / "roster.py"

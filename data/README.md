@@ -5,6 +5,7 @@
 | `heroes.csv` | **78 fighters** — name, overall league stats, Bradley-Terry tier |
 | `matchups.csv` | **78×78 matrix** — win % only where league games exist |
 | `plays.csv` | **78×78 matrix** — game counts per matchup (weights recommendations) |
+| `maps.csv` | Long format `hero,map,wins,plays` — fighter record per map (37 maps) |
 | `SOURCE.txt` | Source and last update |
 
 ### `heroes.csv` columns

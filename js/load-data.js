@@ -110,8 +110,25 @@ function parseHeroesTable(text) {
   return { heroes, heroStats, tierList };
 }
 
+/** maps.csv (hero,map,wins,plays) → { mapStats: {hero: {map: {wins, plays}}}, maps } */
+function parseMaps(text) {
+  const mapStats = {};
+  const games = {};
+  if (!text) return { mapStats, maps: [] };
+  const rows = parseCsv(text);
+  for (const [hero, map, wins, plays] of rows.slice(1)) {
+    const w = Number(wins);
+    const n = Number(plays);
+    if (!hero || !map || !(n > 0)) continue;
+    (mapStats[hero] ||= {})[map] = { wins: w, plays: n };
+    games[map] = (games[map] || 0) + n;
+  }
+  const maps = Object.keys(games).sort((a, b) => a.localeCompare(b, "en"));
+  return { mapStats, maps };
+}
+
 export async function loadMatchupData() {
-  const [heroesText, matchupsText, playsText] = await Promise.all([
+  const [heroesText, matchupsText, playsText, mapsText] = await Promise.all([
     fetch("data/heroes.csv").then((r) => {
       if (!r.ok) throw new Error("heroes.csv not found");
       return r.text();
@@ -121,6 +138,9 @@ export async function loadMatchupData() {
       return r.text();
     }),
     fetch("data/plays.csv").then((r) => (r.ok ? r.text() : "")),
+    fetch("data/maps.csv")
+      .then((r) => (r.ok ? r.text() : ""))
+      .catch(() => ""),
   ]);
 
   const { heroes, heroStats, tierList } = parseHeroesTable(heroesText);
@@ -138,5 +158,7 @@ export async function loadMatchupData() {
       })
     : {};
 
-  return { heroes, matchups, plays, heroStats, tierList };
+  const { mapStats, maps } = parseMaps(mapsText);
+
+  return { heroes, matchups, plays, heroStats, tierList, mapStats, maps };
 }

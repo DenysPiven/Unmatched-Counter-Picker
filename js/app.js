@@ -1,13 +1,14 @@
 import { loadMatchupData } from "./load-data.js";
+import { getRecommendations } from "./engine.js";
 import {
-  getRecommendations,
-  getWinRate,
-  getPlays,
-  PHASES,
-  draftTurnOrder,
-  actorForPhase,
-  roleLabel,
-} from "./engine.js";
+  TEAM_SIZE,
+  buildSteps,
+  deriveState,
+  remaining,
+  heroPoolForStep,
+  stepIsHeroChoice,
+} from "./flow.js";
+import { chooseRecs, mapRecs, vetoAdvice, headToHead } from "./endgame.js";
 import {
   loadExcluded,
   isExcluded,
@@ -15,42 +16,39 @@ import {
   resetExcludedToDefault,
   clearExcluded,
   getExcluded,
+  isMapExcluded,
+  setMapExcluded,
+  clearExcludedMaps,
+  getExcludedMaps,
 } from "./pool.js";
 
-const STORAGE_KEY = "unmatched-draft-v2";
+const STORAGE_KEY = "unmatched-match-v3";
 const UI_KEY = "unmatched-ui-v1";
-const TEAM_SIZE = 4;
 const REC_SHORT = 5;
-const HISTORY_LIMIT = 30;
 
 /** Fighters added in the latest data refresh — shown with a "new" tag. */
 const NEW_FIGHTERS = new Set(["hellboy", "abe-sapien", "liz-sherman", "baba-yaga"]);
 const TIER_ORDER = { S: 0, A: 1, B: 2, C: 3, D: 4, F: 5 };
 
-let HERO_NAMES = {};
-let MATCHUPS = {};
-let MATCHUP_PLAYS = {};
-let HERO_STATS = {};
-let TIER_LIST = {};
-
-const state = {
-  phaseIndex: 0,
-  stepIndex: 0,
-  leader: "me",
-  myTeam: [],
-  oppTeam: [],
-  myBans: [],
-  oppBans: [],
-  mySecretBan: null,
-  oppSecretBan: null,
+const DATA = {
+  heroes: {},
+  matchups: {},
+  plays: {},
+  heroStats: {},
+  tierList: {},
+  mapStats: {},
+  maps: [],
 };
 
-let history = [];
+/** Persistent match: who leads + every action taken, in order. */
+const match = { leader: "me", log: [] };
 const ui = { sort: "name", showAll: false };
-let draftOrder = [];
+let S = deriveState("me", []);
 let toastTimer = null;
 
 const $ = (sel) => document.querySelector(sel);
+
+/* ---------------- Storage ---------------- */
 
 function safeGet(key) {
   try {
@@ -69,7 +67,7 @@ function safeSet(key, value) {
 }
 
 function save() {
-  safeSet(STORAGE_KEY, JSON.stringify({ ...state, history }));
+  safeSet(STORAGE_KEY, JSON.stringify(match));
   safeSet(UI_KEY, JSON.stringify({ sort: ui.sort }));
 }
 
@@ -78,9 +76,8 @@ function load() {
     const raw = safeGet(STORAGE_KEY);
     if (raw) {
       const saved = JSON.parse(raw);
-      history = Array.isArray(saved.history) ? saved.history : [];
-      delete saved.history;
-      Object.assign(state, saved);
+      if (saved.leader === "me" || saved.leader === "opp") match.leader = saved.leader;
+      if (Array.isArray(saved.log)) match.log = saved.log;
     }
     const uiRaw = safeGet(UI_KEY);
     if (uiRaw) Object.assign(ui, JSON.parse(uiRaw));
@@ -89,30 +86,26 @@ function load() {
   }
 }
 
-function snapshot() {
-  return JSON.parse(JSON.stringify(state));
-}
-
-function pushHistory() {
-  history.push(snapshot());
-  if (history.length > HISTORY_LIMIT) history.shift();
-}
+/* ---------------- Helpers ---------------- */
 
 function allHeroSlugs() {
-  return Object.keys(HERO_NAMES).filter((s) => !s.includes("-alt-10"));
+  return Object.keys(DATA.heroes).filter((s) => !s.includes("-alt-10"));
 }
 
-/** Fighters in the active pool (draft / bans / recommendations). */
 function activePoolSlugs() {
   return allHeroSlugs().filter((s) => !isExcluded(s));
 }
 
 function heroLabel(slug) {
-  return HERO_NAMES[slug] || slug;
+  return DATA.heroes[slug] || slug;
 }
 
 function heroTier(slug) {
-  return TIER_LIST[slug]?.tier || null;
+  return DATA.tierList[slug]?.tier || null;
+}
+
+function ctx() {
+  return { ...DATA, labelHero: heroLabel };
 }
 
 function tierBadge(tier) {
@@ -122,265 +115,173 @@ function tierBadge(tier) {
   return span;
 }
 
-function isDone() {
-  return state.phaseIndex >= PHASES.length;
+function roleName(side) {
+  const role = side === match.leader ? "Leader" : "Follower";
+  return `${role} (${side === "me" ? "you" : "opp"})`;
 }
 
-function currentPhase() {
-  return PHASES[state.phaseIndex] || PHASES[PHASES.length - 1];
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
 }
 
-function isDraftPhase() {
-  return !isDone() && currentPhase().kind === "draft";
+function pctClass(p) {
+  if (p >= 0.53) return "pct-good";
+  if (p <= 0.47) return "pct-bad";
+  return "pct-mid";
 }
 
-function isSecretSelfBanPhase() {
-  return !isDone() && currentPhase().id === "ban-self-secret";
+function pctText(p) {
+  return `${Math.round(p * 100)}%`;
 }
 
-function activePlayer() {
-  if (isDone()) return null;
-  const phase = currentPhase();
-  if (isDraftPhase()) return draftOrder[state.stepIndex] || "me";
-  if (isSecretSelfBanPhase()) {
-    if (state.stepIndex === 0) return "me";
-    if (state.stepIndex === 1) return "opp";
-    return null;
-  }
-  return actorForPhase(phase, state.leader);
-}
-
-/** Every action in order, for the progress bar: [{ actor, kind }] */
-function allSteps() {
-  const steps = draftOrder.map((actor) => ({ actor, kind: "pick" }));
-  for (const phase of PHASES.slice(1)) {
-    if (phase.id === "ban-self-secret") {
-      steps.push({ actor: "me", kind: "ban" }, { actor: "opp", kind: "ban" });
-    } else {
-      steps.push({ actor: actorForPhase(phase, state.leader), kind: "ban" });
-    }
-  }
-  return steps;
-}
-
-function globalStepIndex() {
-  if (isDone()) return allSteps().length;
-  if (state.phaseIndex === 0) return state.stepIndex;
-  let idx = 8;
-  for (let i = 1; i < state.phaseIndex; i++) {
-    idx += PHASES[i].id === "ban-self-secret" ? 2 : 1;
-  }
-  return idx + state.stepIndex;
-}
-
-function takenSet() {
-  return new Set([
-    ...state.myTeam,
-    ...state.oppTeam,
-    ...state.myBans,
-    ...state.oppBans,
+function draftPool() {
+  const taken = new Set([
+    ...S.team.me,
+    ...S.team.opp,
   ]);
+  return activePoolSlugs().filter((h) => !taken.has(h) && DATA.matchups[h]);
 }
 
-function availablePool() {
-  const taken = takenSet();
-  return activePoolSlugs().filter((h) => !taken.has(h) && MATCHUPS[h]);
+function mapPool() {
+  return DATA.maps.filter((m) => !isMapExcluded(m) && m !== S.vetoedMap);
 }
 
-function banPoolFor(actor) {
-  const phase = currentPhase();
-  if (phase.kind === "ban-opp") {
-    if (actor === "me") {
-      return state.oppTeam.filter((h) => !state.oppBans.includes(h));
-    }
-    return state.myTeam.filter((h) => !state.myBans.includes(h));
+/* ---------------- Actions ---------------- */
+
+function recompute() {
+  S = deriveState(match.leader, match.log);
+}
+
+function describeAction(step, value) {
+  const you = step.actor === "me";
+  switch (step.kind) {
+    case "pick":
+      return you ? `You picked ${heroLabel(value)}` : `Opponent picked ${heroLabel(value)}`;
+    case "ban":
+      return you ? `You banned ${heroLabel(value)}` : `Opponent banned your ${heroLabel(value)}`;
+    case "self-ban":
+      return you ? "Your secret ban saved" : `Opponent dropped ${heroLabel(value)}`;
+    case "choose":
+      return you
+        ? `Opponent will play ${heroLabel(value)}`
+        : `You will play ${heroLabel(value)}`;
+    case "map":
+      return `Map: ${value}`;
+    case "veto":
+      return value === "veto" ? "Map vetoed — leader re-picks" : "Map accepted";
+    case "position":
+      return value === "me" ? "You move first" : "Opponent moves first";
+    default:
+      return "";
   }
-  if (actor === "me") {
-    return state.myTeam.filter((h) => !state.myBans.includes(h));
-  }
-  return state.oppTeam.filter((h) => !state.oppBans.includes(h));
 }
 
-function currentPool() {
-  if (isDone()) return [];
-  const actor = activePlayer();
-  if (isDraftPhase()) return availablePool();
-  return actor ? banPoolFor(actor) : [];
-}
-
-function recommendationMode() {
-  const phase = currentPhase();
-  if (phase.kind === "draft") return "pick";
-  if (phase.kind === "ban-opp") return "ban-opp";
-  return "ban-self";
-}
-
-function canAct() {
-  return activePlayer() === "me";
-}
-
-function nextStep() {
-  if (isDraftPhase()) {
-    state.stepIndex++;
-    if (state.stepIndex >= 8) {
-      state.phaseIndex = 1;
-      state.stepIndex = 0;
-    }
-    return;
-  }
-
-  if (isSecretSelfBanPhase()) {
-    state.stepIndex++;
-    if (state.stepIndex >= 2) {
-      state.phaseIndex++;
-      state.stepIndex = 0;
-    }
-    return;
-  }
-
-  state.phaseIndex++;
-  state.stepIndex = 0;
-}
-
-/** Applies the current step for whoever is acting; returns a toast message. */
-function applyAction(slug) {
-  const mine = canAct();
-  const name = heroLabel(slug);
-  let msg;
-
-  if (isDraftPhase()) {
-    (mine ? state.myTeam : state.oppTeam).push(slug);
-    msg = mine ? `You picked ${name}` : `Opponent picked ${name}`;
-  } else if (isSecretSelfBanPhase()) {
-    if (mine) {
-      state.mySecretBan = slug;
-      state.myBans.push(slug);
-      msg = "Your secret ban saved";
-    } else {
-      state.oppSecretBan = slug;
-      state.oppBans.push(slug);
-      msg = `Opponent dropped ${name}`;
-    }
-  } else {
-    (mine ? state.oppBans : state.myBans).push(slug);
-    msg = mine ? `You banned ${name}` : `Opponent banned your ${name}`;
-  }
-  return msg;
-}
-
-function selectHero(slug, { fromGrid = false } = {}) {
-  if (isDone()) return;
-  pushHistory();
-  const msg = applyAction(slug);
-  nextStep();
+function act(value, { fromGrid = false } = {}) {
+  if (S.done) return;
+  const step = S.step;
+  match.log.push(value);
   ui.showAll = false;
   save();
-
   const search = $("#search");
   if (search.value) search.value = "";
+  recompute();
   render();
-  showToast(msg, true);
-
-  if (fromGrid) {
-    $("#rec-title").scrollIntoView({ behavior: "smooth", block: "center" });
-  }
+  showToast(describeAction(step, value), true);
+  if (fromGrid) $("#rec-title").scrollIntoView({ behavior: "smooth", block: "center" });
   if (navigator.vibrate) navigator.vibrate(12);
 }
 
 function undo() {
-  const prev = history.pop();
-  if (!prev) return;
-  Object.assign(state, prev);
-  draftOrder = draftTurnOrder(state.leader);
+  if (!match.log.length) return;
+  match.log.pop();
   ui.showAll = false;
   save();
+  recompute();
   render();
   showToast("Undone", false);
 }
 
 function resetAll() {
-  state.phaseIndex = 0;
-  state.stepIndex = 0;
-  state.myTeam = [];
-  state.oppTeam = [];
-  state.myBans = [];
-  state.oppBans = [];
-  state.mySecretBan = null;
-  state.oppSecretBan = null;
-  history = [];
+  match.log = [];
   ui.showAll = false;
-  draftOrder = draftTurnOrder(state.leader);
   save();
+  recompute();
   render();
 }
 
+function setLeader(side) {
+  match.leader = side;
+  resetAll();
+}
+
 function showToast(text, withUndo) {
-  const el = $("#toast");
-  el.replaceChildren();
-  const span = document.createElement("span");
-  span.textContent = text;
-  el.appendChild(span);
+  const t = $("#toast");
+  t.replaceChildren(el("span", null, text));
   if (withUndo) {
-    const btn = document.createElement("button");
+    const btn = el("button", null, "Undo");
     btn.type = "button";
-    btn.textContent = "Undo";
     btn.addEventListener("click", () => {
-      el.hidden = true;
+      t.hidden = true;
       undo();
     });
-    el.appendChild(btn);
+    t.appendChild(btn);
   }
-  el.hidden = false;
+  t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    el.hidden = true;
+    t.hidden = true;
   }, 3200);
 }
 
-/* ---------------- Rendering ---------------- */
+/* ---------------- Top bar ---------------- */
+
+function stepLabel(step) {
+  switch (step.kind) {
+    case "pick":
+      return `Pick ${step.n}/8 · ${roleName(step.actor)}`;
+    case "ban":
+      return `Ban opponent · ${roleName(step.actor)}`;
+    case "self-ban":
+      return step.actor === "me"
+        ? "Secret self-ban · hide screen"
+        : "Secret self-ban · their choice";
+    case "choose":
+      return step.actor === "me"
+        ? "Choose who opponent plays"
+        : "Opponent chooses who you play";
+    case "map":
+      return `${step.repick ? "Map re-pick" : "Map pick"} · ${roleName(step.actor)}`;
+    case "veto":
+      return `Map veto · ${roleName(step.actor)}`;
+    case "position":
+      return `Turn order · ${roleName(step.actor)}`;
+    default:
+      return "";
+  }
+}
 
 function renderTopbar() {
   const bar = $("#topbar");
-  const player = activePlayer();
-  const phase = currentPhase();
-  let label;
-
-  if (isDone()) {
-    label = "Draft complete";
-  } else if (isDraftPhase()) {
-    const who = draftOrder[state.stepIndex];
-    const role =
-      who === state.leader
-        ? roleLabel("leader", state.leader)
-        : roleLabel("follower", state.leader);
-    label = `Pick ${state.stepIndex + 1}/8 · ${role}`;
-  } else if (isSecretSelfBanPhase()) {
-    label =
-      state.stepIndex === 0
-        ? "Secret self-ban · hide screen"
-        : "Secret self-ban · their choice";
-  } else {
-    label = `${phase.label} · ${roleLabel(phase.role, state.leader)}`;
-  }
-
-  const chip = $("#turn-chip");
+  const player = S.step?.actor ?? null;
   bar.classList.toggle("turn-me", player === "me");
   bar.classList.toggle("turn-opp", player === "opp");
-  if (isDone()) chip.textContent = "Done";
-  else if (player === "me") chip.textContent = "Your turn";
-  else chip.textContent = "Opponent's turn";
-
-  $("#phase-label").textContent = label;
-  $("#btn-undo").disabled = history.length === 0;
+  $("#turn-chip").textContent = S.done
+    ? "Ready to play"
+    : player === "me"
+      ? "Your turn"
+      : "Opponent's turn";
+  $("#phase-label").textContent = S.done ? "Draft complete" : stepLabel(S.step);
+  $("#btn-undo").disabled = match.log.length === 0;
 
   const prog = $("#progress");
   prog.replaceChildren();
-  const steps = allSteps();
-  const cur = globalStepIndex();
-  steps.forEach((s, i) => {
-    const seg = document.createElement("span");
-    if (i < cur) seg.className = s.actor === "me" ? "done-me" : "done-opp";
-    else if (i === cur) seg.className = "current";
+  S.steps.forEach((s, i) => {
+    const seg = el("span");
+    if (i < S.stepIndex) seg.className = s.actor === "me" ? "done-me" : "done-opp";
+    else if (i === S.stepIndex) seg.className = "current";
     prog.appendChild(seg);
   });
 
@@ -390,118 +291,112 @@ function renderTopbar() {
   );
 }
 
+/* ---------------- Setup + teams ---------------- */
+
 function renderSetup() {
-  const started = state.myTeam.length + state.oppTeam.length > 0;
-  $("#setup-panel").hidden = started;
+  $("#setup-panel").hidden = match.log.length > 0;
   document.querySelectorAll(".seg").forEach((b) => {
-    b.setAttribute("aria-checked", String(b.dataset.leader === state.leader));
+    b.setAttribute("aria-checked", String(b.dataset.leader === match.leader));
   });
 }
 
-function renderTeamSlots(el, team, bans, secretBan, side) {
-  el.replaceChildren();
-  const active = activePlayer();
-  const nextHere = isDraftPhase() && active === side;
-  const remaining = team.filter((h) => !bans.includes(h));
+function renderTeamSlots(list, side) {
+  list.replaceChildren();
+  const team = S.team[side];
+  const nextHere = S.step?.kind === "pick" && S.step.actor === side;
 
   for (let i = 0; i < TEAM_SIZE; i++) {
-    const li = document.createElement("li");
     const slug = team[i];
     if (!slug) {
-      li.className = "slot empty";
+      const li = el("li", "slot empty", "—");
       if (nextHere && i === team.length) {
         li.classList.add("next");
         li.textContent = side === "me" ? "Your pick…" : "Their pick…";
-      } else {
-        li.textContent = "—";
       }
-      el.appendChild(li);
+      list.appendChild(li);
       continue;
     }
-    li.className = "slot";
-    li.appendChild(tierBadge(heroTier(slug)));
-    const name = document.createElement("span");
-    name.className = "slot-name";
-    name.textContent = heroLabel(slug);
-    li.appendChild(name);
-    if (bans.includes(slug)) {
-      li.classList.add("banned");
-      const tag = document.createElement("span");
-      tag.className = "slot-tag";
-      tag.textContent = slug === secretBan ? "self" : "ban";
-      if (slug === secretBan) li.classList.add("secret");
-      li.appendChild(tag);
-    } else if (isDone() && remaining.length === 1) {
+    const li = el("li", "slot");
+    li.append(tierBadge(heroTier(slug)), el("span", "slot-name", heroLabel(slug)));
+    let tag = null;
+    if (S.final[side] === slug) {
       li.classList.add("final");
+      tag = el("span", "slot-tag tag-plays", "plays");
+    } else if (S.out[side] === slug) {
+      li.classList.add("banned");
+      tag = el("span", "slot-tag tag-out", "out");
+    } else if (S.bans[side].includes(slug)) {
+      li.classList.add("banned");
+      const secret = S.secret[side] === slug;
+      if (secret) li.classList.add("secret");
+      tag = el("span", "slot-tag", secret ? "self" : "ban");
     }
-    el.appendChild(li);
+    if (tag) li.appendChild(tag);
+    list.appendChild(li);
   }
+}
+
+function renderMatchInfo() {
+  const box = $("#match-info");
+  box.replaceChildren();
+  const chips = [];
+  if (S.vetoedMap) chips.push(el("span", "info-chip vetoed", `🗺 ${S.vetoedMap}`));
+  if (S.map) chips.push(el("span", "info-chip", `🗺 ${S.map}`));
+  if (S.first) {
+    chips.push(
+      el("span", "info-chip", S.first === "me" ? "▶ You move first" : "▶ Opponent moves first")
+    );
+  }
+  box.append(...chips);
+  box.hidden = chips.length === 0;
 }
 
 function renderTeams() {
-  renderTeamSlots($("#my-team"), state.myTeam, state.myBans, state.mySecretBan, "me");
-  renderTeamSlots($("#opp-team"), state.oppTeam, state.oppBans, state.oppSecretBan, "opp");
-  $("#secret-status").hidden = true;
+  renderTeamSlots($("#my-team"), "me");
+  renderTeamSlots($("#opp-team"), "opp");
+  renderMatchInfo();
 }
 
-function pctClass(p) {
-  if (p >= 0.53) return "pct-good";
-  if (p <= 0.47) return "pct-bad";
-  return "pct-mid";
+/* ---------------- Recommendation cards ---------------- */
+
+function recCard({ rank, tier, name, pct, sub, reason, onClick }) {
+  const li = el("li");
+  const btn = el("button", "rec-item");
+  btn.type = "button";
+  const main = el("span", "rec-main");
+  if (tier !== undefined) main.appendChild(tierBadge(tier));
+  main.appendChild(el("span", "rec-name", name));
+  const p = el("span", `rec-pct ${pctClass(pct)}`, pctText(pct));
+  p.appendChild(el("small", null, sub || "est."));
+  btn.append(el("span", "rec-rank", rank), main, p, el("span", "rec-reason", reason));
+  btn.addEventListener("click", onClick);
+  li.appendChild(btn);
+  return li;
 }
 
-function buildReason(r) {
+function setRecHint(html) {
+  const hint = $("#rec-hint");
+  hint.hidden = !html;
+  hint.innerHTML = html || "";
+}
+
+function heroReason(r) {
   const bits = [r.label];
   if (r.note) bits.push(r.note);
-  if (r.games > 0) {
-    bits.push(`${r.games} league game${r.games === 1 ? "" : "s"}`);
-  } else {
-    bits.push("no direct games · tier estimate");
-  }
+  bits.push(
+    r.games > 0
+      ? `${r.games} league game${r.games === 1 ? "" : "s"}`
+      : "no direct games · tier estimate"
+  );
   return bits.join(" · ");
 }
 
-function renderDoneSummary(list) {
-  const mine = state.myTeam.filter((h) => !state.myBans.includes(h));
-  const theirs = state.oppTeam.filter((h) => !state.oppBans.includes(h));
-  const li = document.createElement("li");
-  li.className = "rec-done";
-  if (mine.length === 1 && theirs.length === 1) {
-    const rate = getWinRate(mine[0], theirs[0], MATCHUPS, MATCHUP_PLAYS);
-    const games = getPlays(mine[0], theirs[0], MATCHUP_PLAYS);
-    const strong = document.createElement("strong");
-    strong.textContent = `${heroLabel(mine[0])} vs ${heroLabel(theirs[0])}`;
-    const p = document.createElement("span");
-    p.className = "rec-reason";
-    p.textContent =
-      rate != null
-        ? `League record: ${Math.round(rate * 100)}% win over ${games} game${games === 1 ? "" : "s"}. Good luck!`
-        : "No league games for this matchup yet. Good luck!";
-    li.append(strong, p);
-  } else {
-    li.className = "rec-muted";
-    li.textContent = "All picks and bans done.";
-  }
-  list.appendChild(li);
-}
-
-function renderRecommendations() {
-  const list = $("#rec-list");
-  const more = $("#btn-more");
-  list.replaceChildren();
-  more.hidden = true;
-
-  if (isDone()) {
-    $("#rec-title").textContent = "Final matchup";
-    renderDoneSummary(list);
-    return;
-  }
-
-  const actor = activePlayer();
-  if (!actor) return;
+function renderDraftRecs(list) {
+  const step = S.step;
+  const actor = step.actor;
   const oppTurn = actor === "opp";
-  const mode = recommendationMode();
-  const pool = currentPool();
+  const mode = step.kind === "pick" ? "pick" : step.kind === "ban" ? "ban-opp" : "ban-self";
+  const pool = heroPoolForStep(S, draftPool());
 
   const titles = {
     pick: oppTurn ? "They'll likely pick" : "Best picks for you",
@@ -509,81 +404,212 @@ function renderRecommendations() {
     "ban-self": oppTurn ? "They may drop" : "Drop your weakest (secret)",
   };
   $("#rec-title").textContent = titles[mode];
-
-  if (!pool.length) {
-    list.innerHTML = '<li class="rec-muted">No fighters available for this step.</li>';
-    return;
+  if (mode === "ban-self" && !oppTurn) {
+    setRecHint("Both drop one fighter in secret, then reveal. Record yours first.");
   }
 
-  const myActive = state.myTeam.filter((h) => !state.myBans.includes(h));
-  const oppActive = state.oppTeam.filter((h) => !state.oppBans.includes(h));
-  const taken = takenSet();
-  const draftPool = isDraftPhase()
-    ? activePoolSlugs().filter((h) => !taken.has(h) && MATCHUPS[h])
-    : [];
+  if (!pool.length) {
+    list.appendChild(el("li", "rec-muted", "No fighters available for this step."));
+    return [];
+  }
 
   const recs = getRecommendations({
     available: pool,
-    myTeam: myActive,
-    oppTeam: oppActive,
+    myTeam: remaining(S, "me"),
+    oppTeam: remaining(S, "opp"),
     mode,
-    matchups: MATCHUPS,
-    plays: MATCHUP_PLAYS,
-    heroStats: HERO_STATS,
-    tierList: TIER_LIST,
+    matchups: DATA.matchups,
+    plays: DATA.plays,
+    heroStats: DATA.heroStats,
+    tierList: DATA.tierList,
     allHeroes: activePoolSlugs(),
-    draftPool,
+    draftPool: step.kind === "pick" ? draftPool() : [],
     actor,
     labelHero: heroLabel,
   });
 
   if (!recs.length) {
-    list.innerHTML = '<li class="rec-muted">Not enough league data — pick from the list below.</li>';
+    list.appendChild(el("li", "rec-muted", "Not enough league data — pick from the list below."));
+    return [];
+  }
+  return recs.map((r) => ({
+    tier: r.tier || heroTier(r.hero),
+    name: heroLabel(r.hero),
+    pct: r.pct ?? r.score,
+    reason: heroReason(r),
+    onClick: () => act(r.hero),
+  }));
+}
+
+function renderChooseRecs() {
+  const you = S.step.actor === "me";
+  const isLeaderStep = !S.final.me && !S.final.opp;
+  $("#rec-title").textContent = you ? "Pick their fighter" : "They'll likely give you";
+  if (isLeaderStep) {
+    setRecHint(
+      you
+        ? "You choose which of their 2 they play. Then they choose yours — so assume they hand you your worse option."
+        : "Opponent chooses which of your 2 you play. Then you choose theirs."
+    );
+  } else {
+    setRecHint(
+      you
+        ? "Choose which of their 2 fighters they play."
+        : "Opponent chooses which of your 2 you play."
+    );
+  }
+  return chooseRecs(S, ctx()).map((r) => ({
+    tier: heroTier(r.hero),
+    name: heroLabel(r.hero),
+    pct: r.rate,
+    sub: "you win",
+    reason: `${r.note} · ${r.games > 0 ? `${r.games} league games` : "tier estimate"}`,
+    onClick: () => act(r.hero),
+  }));
+}
+
+function mapCards(rows, oppTurn) {
+  const sorted = oppTurn ? [...rows].reverse() : rows;
+  return sorted.map((r) => ({
+    name: r.map,
+    pct: r.rate,
+    sub: "you win",
+    reason: r.note,
+    onClick: () => act(r.map),
+  }));
+}
+
+function renderMapRecs() {
+  const step = S.step;
+  const you = step.actor === "me";
+  const { base, list } = mapRecs(S, mapPool(), ctx());
+  $("#rec-title").textContent = you
+    ? step.repick
+      ? "Re-pick the map (final)"
+      : "Pick the map"
+    : "They'll likely pick";
+  const baseTxt = `${heroLabel(S.final.me)} vs ${heroLabel(S.final.opp)}: <strong>${pctText(base)}</strong> on an average map.`;
+  if (you && !step.repick && list.length > 1) {
+    setRecHint(
+      `${baseTxt} Your best map will likely be vetoed — then you re-pick, so your real target is #2 (<strong>${list[1].map}</strong>).`
+    );
+  } else {
+    setRecHint(baseTxt);
+  }
+  return mapCards(list, !you);
+}
+
+function renderVeto(actions) {
+  const you = S.step.actor === "me";
+  const { pickedRec, fallback, veto } = vetoAdvice(S, mapPool(), ctx());
+  $("#rec-title").textContent = you ? "Veto this map?" : "Will they veto?";
+  if (pickedRec) {
+    const after = fallback
+      ? you
+        ? `If you veto, they'll likely re-pick <strong>${fallback.map}</strong> (${pctText(fallback.rate)}).`
+        : `If they veto, your best re-pick is <strong>${fallback.map}</strong> (${pctText(fallback.rate)}).`
+      : "";
+    setRecHint(
+      `<strong>${pickedRec.map}</strong>: you win ~${pctText(pickedRec.rate)}. ${after} ${
+        you
+          ? veto
+            ? "Recommendation: <strong>veto</strong>."
+            : "Recommendation: <strong>accept</strong>."
+          : veto
+            ? "They'll likely veto."
+            : "They'll likely accept."
+      }`
+    );
+  }
+  const vetoBtn = el("button", "btn danger-fill", you ? "Veto" : "They vetoed");
+  const okBtn = el("button", "btn secondary", you ? "Accept" : "They accepted");
+  vetoBtn.type = okBtn.type = "button";
+  if (you) (veto ? vetoBtn : okBtn).classList.add("recommended");
+  vetoBtn.addEventListener("click", () => act("veto"));
+  okBtn.addEventListener("click", () => act("accept"));
+  actions.append(vetoBtn, okBtn);
+}
+
+function renderPosition(actions) {
+  const you = S.step.actor === "me";
+  $("#rec-title").textContent = you ? "Choose turn order" : "Opponent chooses turn order";
+  setRecHint(
+    "UMLeague doesn't publish first/second-player stats, so there's no recommendation here."
+  );
+  const first = el("button", "btn secondary", "I move first");
+  const second = el("button", "btn secondary", "Opponent moves first");
+  first.type = second.type = "button";
+  first.addEventListener("click", () => act("me"));
+  second.addEventListener("click", () => act("opp"));
+  actions.append(first, second);
+}
+
+function renderDone(list) {
+  $("#rec-title").textContent = "Final matchup";
+  const me = S.final.me;
+  const opp = S.final.opp;
+  const li = el("li", "rec-done");
+  li.appendChild(el("strong", null, `${heroLabel(me)} vs ${heroLabel(opp)}`));
+  let text;
+  if (S.map) {
+    const row = mapRecs(S, [S.map], ctx()).list[0];
+    text = `On ${S.map}: you win ~${pctText(row.rate)}. ${S.first === "me" ? "You move" : "Opponent moves"} first. Good luck!`;
+  } else {
+    text = `Est. ${pctText(headToHead(me, opp, ctx()).rate)} for you. Good luck!`;
+  }
+  li.appendChild(el("span", "rec-reason", text));
+  list.appendChild(li);
+}
+
+function renderRecommendations() {
+  const list = $("#rec-list");
+  const actions = $("#rec-actions");
+  const more = $("#btn-more");
+  list.replaceChildren();
+  actions.replaceChildren();
+  actions.hidden = true;
+  more.hidden = true;
+  setRecHint("");
+
+  if (S.done) {
+    renderDone(list);
     return;
   }
 
-  const shown = ui.showAll ? recs : recs.slice(0, REC_SHORT);
-  shown.forEach((r, i) => {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "rec-item";
+  let cards = [];
+  switch (S.step.kind) {
+    case "pick":
+    case "ban":
+    case "self-ban":
+      cards = renderDraftRecs(list);
+      break;
+    case "choose":
+      cards = renderChooseRecs();
+      break;
+    case "map":
+      cards = renderMapRecs();
+      break;
+    case "veto":
+      renderVeto(actions);
+      actions.hidden = false;
+      return;
+    case "position":
+      renderPosition(actions);
+      actions.hidden = false;
+      return;
+    default:
+      return;
+  }
 
-    const rank = document.createElement("span");
-    rank.className = "rec-rank";
-    rank.textContent = i + 1;
-
-    const main = document.createElement("span");
-    main.className = "rec-main";
-    main.appendChild(tierBadge(r.tier || heroTier(r.hero)));
-    const name = document.createElement("span");
-    name.className = "rec-name";
-    name.textContent = heroLabel(r.hero);
-    main.appendChild(name);
-
-    const pct = document.createElement("span");
-    const p = r.pct ?? r.score;
-    pct.className = `rec-pct ${pctClass(p)}`;
-    pct.textContent = `${Math.round(p * 100)}%`;
-    const sub = document.createElement("small");
-    sub.textContent = "est.";
-    pct.appendChild(sub);
-
-    const reason = document.createElement("span");
-    reason.className = "rec-reason";
-    reason.textContent = buildReason(r);
-
-    btn.append(rank, main, pct, reason);
-    btn.addEventListener("click", () => selectHero(r.hero));
-    li.appendChild(btn);
-    list.appendChild(li);
-  });
-
-  if (recs.length > REC_SHORT) {
+  const shown = ui.showAll ? cards : cards.slice(0, REC_SHORT);
+  shown.forEach((c, i) => list.appendChild(recCard({ ...c, rank: i + 1 })));
+  if (cards.length > REC_SHORT) {
     more.hidden = false;
-    more.textContent = ui.showAll ? "Show fewer" : `Show ${recs.length - REC_SHORT} more`;
+    more.textContent = ui.showAll ? "Show fewer" : `Show ${cards.length - REC_SHORT} more`;
   }
 }
+
+/* ---------------- Grid (fighters or maps) ---------------- */
 
 function sortSlugs(slugs) {
   const byName = (a, b) => heroLabel(a).localeCompare(heroLabel(b), "en");
@@ -592,110 +618,155 @@ function sortSlugs(slugs) {
       const ta = TIER_ORDER[heroTier(a)] ?? 9;
       const tb = TIER_ORDER[heroTier(b)] ?? 9;
       if (ta !== tb) return ta - tb;
-      const ba = TIER_LIST[a]?.bt ?? 0;
-      const bb = TIER_LIST[b]?.bt ?? 0;
+      const ba = DATA.tierList[a]?.bt ?? 0;
+      const bb = DATA.tierList[b]?.bt ?? 0;
       return bb - ba || byName(a, b);
     });
   }
   return [...slugs].sort(byName);
 }
 
-function renderHeroGrid() {
+function renderGrid() {
   const grid = $("#hero-grid");
+  const panel = $("#grid-panel");
   grid.replaceChildren();
-  $("#grid-panel").hidden = isDone();
-  if (isDone()) return;
 
-  const actor = activePlayer();
-  const titles = isDraftPhase()
-    ? actor === "me"
-      ? "Tap your pick"
-      : "Tap opponent's pick"
-    : actor === "me"
-      ? "Tap your ban"
-      : "Tap opponent's ban";
-  $("#grid-title").textContent = titles;
+  const step = S.step;
+  const isHero = stepIsHeroChoice(step);
+  const isMap = step?.kind === "map";
+  panel.hidden = !isHero && !isMap;
+  if (panel.hidden) return;
 
+  const you = step.actor === "me";
+  const verb = {
+    pick: "pick",
+    ban: "ban",
+    "self-ban": "self-ban",
+    choose: "choice",
+    map: "map",
+  }[step.kind];
+  $("#grid-title").textContent = you ? `Tap your ${verb}` : `Tap opponent's ${verb}`;
+  $(".sort-toggle").hidden = isMap;
+  $("#search").placeholder = isMap ? "Search map…" : "Search fighter…";
   document.querySelectorAll(".chip-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.sort === ui.sort);
   });
 
   const q = $("#search").value.trim().toLowerCase();
-  const pool = sortSlugs(currentPool()).filter(
-    (s) => !q || heroLabel(s).toLowerCase().includes(q)
-  );
 
-  if (!pool.length) {
-    const p = document.createElement("p");
-    p.className = "grid-empty";
-    p.textContent = q ? "No fighter matches your search." : "Nothing to choose.";
-    grid.appendChild(p);
+  if (isMap) {
+    const { list } = mapRecs(S, mapPool(), ctx());
+    const rows = list
+      .filter((r) => !q || r.map.toLowerCase().includes(q))
+      .sort((a, b) => a.map.localeCompare(b.map, "en"));
+    if (!rows.length) {
+      grid.appendChild(el("p", "grid-empty", q ? "No map matches." : "No maps left."));
+      return;
+    }
+    for (const r of rows) {
+      const btn = el("button", "hero-btn map-btn");
+      btn.type = "button";
+      btn.append(
+        el("span", null, r.map),
+        el("span", `map-pct ${pctClass(r.rate)}`, pctText(r.rate))
+      );
+      btn.addEventListener("click", () => act(r.map, { fromGrid: true }));
+      grid.appendChild(btn);
+    }
     return;
   }
 
+  const pool = sortSlugs(heroPoolForStep(S, draftPool())).filter(
+    (s) => !q || heroLabel(s).toLowerCase().includes(q)
+  );
+  if (!pool.length) {
+    grid.appendChild(
+      el("p", "grid-empty", q ? "No fighter matches your search." : "Nothing to choose.")
+    );
+    return;
+  }
   for (const slug of pool) {
-    const btn = document.createElement("button");
+    const btn = el("button", "hero-btn");
     btn.type = "button";
-    btn.className = "hero-btn";
     if (NEW_FIGHTERS.has(slug)) btn.classList.add("is-new");
-    btn.appendChild(tierBadge(heroTier(slug)));
-    const name = document.createElement("span");
-    name.textContent = heroLabel(slug);
-    btn.appendChild(name);
-    btn.addEventListener("click", () => selectHero(slug, { fromGrid: true }));
+    btn.append(tierBadge(heroTier(slug)), el("span", null, heroLabel(slug)));
+    btn.addEventListener("click", () => act(slug, { fromGrid: true }));
     grid.appendChild(btn);
   }
 }
 
+/* ---------------- Excluded tab ---------------- */
+
+function checkRow(text, checked, onChange, badge) {
+  const label = el("label", "pool-row");
+  const cb = el("input");
+  cb.type = "checkbox";
+  cb.checked = checked;
+  cb.addEventListener("change", () => onChange(cb.checked));
+  label.appendChild(cb);
+  if (badge) label.appendChild(badge);
+  label.appendChild(el("span", "pool-name", text));
+  return label;
+}
+
 function renderPoolTab() {
   const list = $("#pool-list");
-  if (!list) return;
   list.replaceChildren();
-
-  const excluded = getExcluded();
   const q = ($("#pool-search")?.value || "").trim().toLowerCase();
   const sorted = [...allHeroSlugs()].sort((a, b) =>
     heroLabel(a).localeCompare(heroLabel(b), "en")
   );
-
   for (const slug of sorted) {
     if (q && !heroLabel(slug).toLowerCase().includes(q)) continue;
-    const label = document.createElement("label");
-    label.className = "pool-row";
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.checked = isExcluded(slug);
-    cb.addEventListener("change", () => {
-      setExcluded(slug, cb.checked);
-      renderPoolCount();
-      render();
-    });
-    const name = document.createElement("span");
-    name.className = "pool-name";
-    name.textContent = heroLabel(slug);
-    label.append(cb, tierBadge(heroTier(slug)), name);
-    list.appendChild(label);
+    list.appendChild(
+      checkRow(
+        heroLabel(slug),
+        isExcluded(slug),
+        (v) => {
+          setExcluded(slug, v);
+          renderPoolCount();
+          render();
+        },
+        tierBadge(heroTier(slug))
+      )
+    );
   }
-  renderPoolCount(excluded);
+
+  const maps = $("#map-pool-list");
+  maps.replaceChildren();
+  for (const m of DATA.maps) {
+    if (q && !m.toLowerCase().includes(q)) continue;
+    maps.appendChild(
+      checkRow(m, isMapExcluded(m), (v) => {
+        setMapExcluded(m, v);
+        renderPoolCount();
+        render();
+      })
+    );
+  }
+  renderPoolCount();
 }
 
-function renderPoolCount(excluded = getExcluded()) {
-  const summary = `${excluded.size} excluded · ${activePoolSlugs().length} of ${allHeroSlugs().length} in pool`;
+function renderPoolCount() {
+  const excluded = getExcluded();
+  const summary = `${excluded.size} excluded · ${activePoolSlugs().length} of ${allHeroSlugs().length} fighters in pool`;
   $("#pool-count").textContent = summary;
   $("#pool-tab-count").textContent = summary;
+  const xm = getExcludedMaps();
+  $("#maps-count").textContent = `${xm.size} excluded · ${DATA.maps.length - xm.size} of ${DATA.maps.length} maps available`;
 }
+
+/* ---------------- Render + events ---------------- */
 
 function render() {
   renderSetup();
   renderTeams();
   renderRecommendations();
-  renderHeroGrid();
+  renderGrid();
   renderTopbar();
 }
 
-/* ---------------- Events ---------------- */
-
-function bindTabs() {
+function bindUi() {
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.tab;
@@ -714,23 +785,22 @@ function bindTabs() {
     renderPoolTab();
     render();
   });
-
   $("#btn-pool-all").addEventListener("click", () => {
     clearExcluded();
     renderPoolTab();
     render();
   });
-
-  $("#pool-search").addEventListener("input", renderPoolTab);
-}
-
-function bindUi() {
-  $("#btn-reset").addEventListener("click", () => {
-    if (confirm("Reset the whole draft?")) resetAll();
+  $("#btn-maps-all").addEventListener("click", () => {
+    clearExcludedMaps();
+    renderPoolTab();
+    render();
   });
+  $("#pool-search").addEventListener("input", renderPoolTab);
 
+  $("#btn-reset").addEventListener("click", () => {
+    if (confirm("Reset the whole match?")) resetAll();
+  });
   $("#btn-undo").addEventListener("click", undo);
-
   $("#btn-more").addEventListener("click", () => {
     ui.showAll = !ui.showAll;
     renderRecommendations();
@@ -738,22 +808,24 @@ function bindUi() {
 
   document.querySelectorAll(".seg").forEach((b) => {
     b.addEventListener("click", () => {
-      if (b.dataset.leader === state.leader) return;
-      state.leader = b.dataset.leader;
-      draftOrder = draftTurnOrder(state.leader);
-      resetAll();
+      if (b.dataset.leader !== match.leader) setLeader(b.dataset.leader);
     });
+  });
+  $("#btn-random").addEventListener("click", () => {
+    const side = Math.random() < 0.5 ? "me" : "opp";
+    setLeader(side);
+    showToast(side === "me" ? "🎲 You are the leader" : "🎲 Opponent is the leader", false);
   });
 
   document.querySelectorAll(".chip-btn").forEach((b) => {
     b.addEventListener("click", () => {
       ui.sort = b.dataset.sort;
       save();
-      renderHeroGrid();
+      renderGrid();
     });
   });
 
-  $("#search").addEventListener("input", renderHeroGrid);
+  $("#search").addEventListener("input", renderGrid);
   $("#search").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     const first = $("#hero-grid .hero-btn");
@@ -775,22 +847,16 @@ async function loadUpdatedDate() {
 
 async function init() {
   try {
-    const data = await loadMatchupData();
-    HERO_NAMES = data.heroes;
-    MATCHUPS = data.matchups;
-    MATCHUP_PLAYS = data.plays || {};
-    HERO_STATS = data.heroStats || {};
-    TIER_LIST = data.tierList || {};
+    Object.assign(DATA, await loadMatchupData());
   } catch (err) {
     $("#phase-label").textContent = `Failed to load data: ${err.message}`;
     return;
   }
-
   loadExcluded();
   load();
-  if (!state.leader) state.leader = "me";
-  draftOrder = draftTurnOrder(state.leader);
-  bindTabs();
+  // Drop a saved log that no longer fits the flow (e.g. after an app update).
+  if (match.log.length > buildSteps(match.leader, match.log).length) match.log = [];
+  recompute();
   bindUi();
   renderPoolTab();
   render();
