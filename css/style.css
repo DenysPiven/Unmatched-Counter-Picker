@@ -954,7 +954,7 @@ svg {
 
 .odds-big {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   margin: 6px 0 8px;
 }
@@ -968,9 +968,7 @@ svg {
 }
 
 .odds-pct.odds-opp {
-  font-size: 1.6rem;
   color: var(--opp);
-  opacity: 0.9;
 }
 
 .odds-vs {
