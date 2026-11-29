@@ -43,7 +43,7 @@ const DATA = {
 
 /** Persistent match: who leads + every action taken, in order. */
 const match = { leader: "me", log: [] };
-const ui = { sort: "name", showAll: false };
+const ui = { sort: "name", showAll: false, mapGridOpen: false };
 let S = deriveState("me", []);
 
 const $ = (sel) => document.querySelector(sel);
@@ -291,6 +291,7 @@ function renderMatchInfo() {
   const chips = [];
   if (S.vetoedMap) chips.push(el("span", "info-chip vetoed", `🗺 ${S.vetoedMap}`));
   if (S.map) chips.push(el("span", "info-chip", `🗺 ${S.map}`));
+  if (S.mapSkipped) chips.push(el("span", "info-chip", "🗺 No map pick"));
   if (S.first) {
     chips.push(
       el("span", "info-chip", S.first === "me" ? "▶ You move first" : "▶ Opponent moves first")
@@ -298,6 +299,41 @@ function renderMatchInfo() {
   }
   box.append(...chips);
   box.hidden = chips.length === 0;
+}
+
+/** Big win-chance card once both final fighters are known. */
+function renderOdds() {
+  const panel = $("#odds-panel");
+  const me = S.final.me;
+  const opp = S.final.opp;
+  panel.hidden = !(me && opp);
+  if (panel.hidden) return;
+
+  let rate;
+  let sub;
+  if (S.map) {
+    rate = mapRecs(S, [S.map], ctx()).list[0].rate;
+    sub = `on ${S.map}`;
+  } else {
+    const h = headToHead(me, opp, ctx());
+    rate = h.rate;
+    sub = S.mapSkipped
+      ? "map skipped · average map"
+      : `average map · ${h.games > 0 ? `${h.games} league games` : "tier estimate"}`;
+  }
+  const pct = Math.round(rate * 100);
+  $("#odds-title").textContent = `${heroLabel(me)} vs ${heroLabel(opp)}`;
+  $("#odds-sub").textContent = sub;
+  const big = $("#odds-me");
+  big.textContent = `${pct}%`;
+  big.className = `odds-pct ${pctClass(rate)}`;
+  $("#odds-opp").textContent = `${100 - pct}%`;
+  $("#odds-bar-me").style.width = `${pct}%`;
+  const bar = $(".odds-bar");
+  bar.classList.toggle("bad", rate <= 0.47);
+  bar.classList.toggle("mid", rate > 0.47 && rate < 0.53);
+  $("#odds-label-me").textContent = `You · ${heroLabel(me)}`;
+  $("#odds-label-opp").textContent = `${heroLabel(opp)} · Opp`;
 }
 
 function renderTeams() {
@@ -438,19 +474,27 @@ function mapCards(rows, oppTurn) {
 function renderMapRecs() {
   const step = S.step;
   const you = step.actor === "me";
-  const { base, list } = mapRecs(S, mapPool(), ctx());
+  const { list } = mapRecs(S, mapPool(), ctx());
   $("#rec-title").textContent = you
     ? step.repick
       ? "Re-pick the map (final)"
       : "Pick the map"
     : "They'll likely pick";
-  const baseTxt = `${heroLabel(S.final.me)} vs ${heroLabel(S.final.opp)}: <strong>${pctText(base)}</strong> on an average map.`;
   if (you && !step.repick && list.length > 1) {
     setRecHint(
-      `${baseTxt} Your best map will likely be vetoed — then you re-pick, so your real target is #2 (<strong>${list[1].map}</strong>).`
+      `Your best map will likely be vetoed — then you re-pick, so your real target is #2 (<strong>${list[1].map}</strong>). Map pick is optional.`
     );
-  } else {
-    setRecHint(baseTxt);
+  } else if (!step.repick) {
+    setRecHint("Map pick is optional — skip it if you play on a fixed board.");
+  }
+  if (!step.repick) {
+    const actions = $("#rec-actions");
+    const skip = el("button", "btn secondary", "Skip map pick");
+    skip.type = "button";
+    skip.addEventListener("click", () => act("skip"));
+    actions.append(skip);
+    actions.classList.add("single");
+    actions.hidden = false;
   }
   return mapCards(list, !you);
 }
@@ -501,20 +545,13 @@ function renderPosition(actions) {
 }
 
 function renderDone(list) {
-  $("#rec-title").textContent = "Final matchup";
-  const me = S.final.me;
-  const opp = S.final.opp;
-  const li = el("li", "rec-done");
-  li.appendChild(el("strong", null, `${heroLabel(me)} vs ${heroLabel(opp)}`));
-  let text;
-  if (S.map) {
-    const row = mapRecs(S, [S.map], ctx()).list[0];
-    text = `On ${S.map}: you win ~${pctText(row.rate)}. ${S.first === "me" ? "You move" : "Opponent moves"} first. Good luck!`;
-  } else {
-    text = `Est. ${pctText(headToHead(me, opp, ctx()).rate)} for you. Good luck!`;
-  }
-  li.appendChild(el("span", "rec-reason", text));
-  list.appendChild(li);
+  $("#rec-title").textContent = "Ready to play";
+  const bits = [];
+  if (S.map) bits.push(`Map: ${S.map}.`);
+  else if (S.mapSkipped) bits.push("No map pick.");
+  if (S.first) bits.push(`${S.first === "me" ? "You move" : "Opponent moves"} first.`);
+  bits.push("Good luck!");
+  list.appendChild(el("li", "rec-muted", bits.join(" ")));
 }
 
 function renderRecommendations() {
@@ -524,6 +561,7 @@ function renderRecommendations() {
   list.replaceChildren();
   actions.replaceChildren();
   actions.hidden = true;
+  actions.classList.remove("single");
   more.hidden = true;
   setRecHint("");
 
@@ -603,6 +641,13 @@ function renderGrid() {
   }[step.kind];
   $("#grid-title").textContent = you ? `Tap your ${verb}` : `Tap opponent's ${verb}`;
   $(".sort-toggle").hidden = isMap;
+  const toggle = $("#grid-toggle");
+  toggle.hidden = !isMap;
+  const open = !isMap || ui.mapGridOpen;
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.textContent = open ? "Hide" : "Show all";
+  $("#grid-body").hidden = !open;
+  if (isMap) $("#grid-title").textContent = you ? "All maps" : "All maps · tap their pick";
   $("#search").placeholder = isMap ? "Search map…" : "Search fighter…";
   document.querySelectorAll(".chip-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.sort === ui.sort);
@@ -797,6 +842,7 @@ function renderPoolCount() {
 function render() {
   renderSetup();
   renderTeams();
+  renderOdds();
   renderRecommendations();
   renderGrid();
   renderTopbar();
@@ -861,6 +907,11 @@ function bindUi() {
       save();
       renderGrid();
     });
+  });
+
+  $("#grid-toggle").addEventListener("click", () => {
+    ui.mapGridOpen = !ui.mapGridOpen;
+    renderGrid();
   });
 
   $("#search").addEventListener("input", renderGrid);

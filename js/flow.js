@@ -6,7 +6,8 @@
  * 4. Secret self-ban (one each) → 2 fighters left per side
  * 5. Leader bans one of the follower's last 2 — the other one plays
  * 6. Follower bans one of the leader's last 2 — the other one plays
- * 7. Leader picks a map; follower may veto once; leader re-picks (final)
+ * 7. Leader picks a map; follower may veto once; leader re-picks (final).
+ *    Optional — the leader can skip the map pick entirely.
  * 8. Follower chooses turn order (who moves first)
  *
  * The whole match is a log of actions; state is replayed from it, so undo = pop.
@@ -33,10 +34,13 @@ export function buildSteps(leader, log = []) {
   steps.push({ kind: "choose", actor: L });
   steps.push({ kind: "choose", actor: F });
   steps.push({ kind: "map", actor: L });
-  steps.push({ kind: "veto", actor: F });
-  const vetoIdx = steps.length - 1;
-  if (log[vetoIdx] === "veto") {
-    steps.push({ kind: "map", actor: L, repick: true });
+  // Map pick is optional: "skip" drops the veto and re-pick steps.
+  if (log[steps.length - 1] !== "skip") {
+    steps.push({ kind: "veto", actor: F });
+    const vetoIdx = steps.length - 1;
+    if (log[vetoIdx] === "veto") {
+      steps.push({ kind: "map", actor: L, repick: true });
+    }
   }
   steps.push({ kind: "position", actor: F });
   return steps;
@@ -53,6 +57,7 @@ export function deriveState(leader, log = []) {
     final: { me: null, opp: null },
     map: null,
     vetoedMap: null,
+    mapSkipped: false,
     first: null,
   };
   const steps = buildSteps(leader, log);
@@ -81,7 +86,8 @@ export function deriveState(leader, log = []) {
         break;
       }
       case "map":
-        s.map = value;
+        if (value === "skip") s.mapSkipped = true;
+        else s.map = value;
         break;
       case "veto":
         if (value === "veto") {

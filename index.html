@@ -60,6 +60,26 @@
         <div id="match-info" class="match-info" hidden></div>
       </section>
 
+      <section class="panel odds-panel" id="odds-panel" hidden>
+        <div class="odds-head">
+          <span id="odds-title" class="odds-title"></span>
+          <span id="odds-sub" class="odds-sub"></span>
+        </div>
+        <div class="odds-big">
+          <span id="odds-me" class="odds-pct"></span>
+          <span class="odds-vs">vs</span>
+          <span id="odds-opp" class="odds-pct odds-opp"></span>
+        </div>
+        <div class="odds-bar" aria-hidden="true">
+          <span id="odds-bar-me" class="bar-me"></span>
+          <span class="bar-opp"></span>
+        </div>
+        <div class="odds-labels">
+          <span id="odds-label-me"></span>
+          <span id="odds-label-opp"></span>
+        </div>
+      </section>
+
       <section class="panel">
         <h2 id="rec-title">Recommendations</h2>
         <p id="rec-hint" class="rec-hint" hidden></p>
@@ -75,11 +95,14 @@
             <button type="button" class="chip-btn" data-sort="name">A–Z</button>
             <button type="button" class="chip-btn" data-sort="tier">Tier</button>
           </div>
+          <button type="button" id="grid-toggle" class="chip-btn grid-toggle" aria-expanded="false" hidden>Show</button>
         </div>
-        <div class="search-wrap">
-          <input type="search" id="search" class="search" placeholder="Search fighter…" autocomplete="off" enterkeyhint="search" />
+        <div id="grid-body">
+          <div class="search-wrap">
+            <input type="search" id="search" class="search" placeholder="Search fighter…" autocomplete="off" enterkeyhint="search" />
+          </div>
+          <div id="hero-grid" class="hero-grid"></div>
         </div>
-        <div id="hero-grid" class="hero-grid"></div>
       </section>
     </div>
 

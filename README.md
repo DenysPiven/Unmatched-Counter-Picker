@@ -23,8 +23,10 @@ Mirror the real-life tournament flow step by step — tap your own choices, tap 
 4. **Secret self-ban** — both drop one of their own (record yours first, then theirs after the reveal). 2 left each.
 5. **Leader's final ban** — bans one of the follower's last 2; the other one plays (minimax: assumes the follower then leaves you your worse fighter).
 6. **Follower's final ban** — bans one of the leader's last 2; the other one plays.
-7. **Map** — leader picks, follower may veto once, leader re-picks (final). Suggestions use per-fighter map stats.
+7. **Map (optional)** — leader picks, follower may veto once, leader re-picks (final); or tap **Skip map pick**. Suggestions use per-fighter map stats; the full map list is collapsed.
 8. **Turn order** — follower chooses who moves first.
+
+Once both final fighters are known, a big **win-chance card** (colored % + bar) shows your odds — on the picked map if there is one.
 
 **Undo** works on every step (top bar). **Excluded** tab: fighters and maps you don't have.
 

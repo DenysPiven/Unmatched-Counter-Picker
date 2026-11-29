@@ -927,3 +927,103 @@ svg {
   color: var(--muted);
   font-weight: 600;
 }
+
+/* ---------- Final matchup odds ---------- */
+
+.odds-panel {
+  padding: 14px;
+}
+
+.odds-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.odds-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.odds-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.odds-big {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 6px 0 8px;
+}
+
+.odds-pct {
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.odds-pct.odds-opp {
+  font-size: 1.6rem;
+  color: var(--opp);
+  opacity: 0.9;
+}
+
+.odds-vs {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.odds-bar {
+  display: flex;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--opp);
+}
+
+.odds-bar .bar-me {
+  background: var(--me);
+  transition: width 0.3s ease;
+}
+
+.odds-bar.bad .bar-me {
+  background: var(--danger);
+}
+
+.odds-bar.mid .bar-me {
+  background: var(--accent);
+}
+
+.odds-bar .bar-opp {
+  flex: 1;
+}
+
+.odds-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.odds-labels span:last-child {
+  text-align: right;
+}
+
+.grid-toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rec-actions.single {
+  grid-template-columns: 1fr;
+  margin: 0 0 8px;
+}
