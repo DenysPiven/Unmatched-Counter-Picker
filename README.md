@@ -26,7 +26,7 @@ Mirror the real-life tournament flow step by step — tap your own choices, tap 
 7. **Map** — leader picks, follower may veto once, leader re-picks (final). Suggestions use per-fighter map stats.
 8. **Turn order** — follower chooses who moves first.
 
-**Undo** works on every step (top bar or the toast). **Excluded** tab: fighters and maps you don't have.
+**Undo** works on every step (top bar). **Excluded** tab: fighters and maps you don't have.
 
 ## Data
 

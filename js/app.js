@@ -45,7 +45,6 @@ const DATA = {
 const match = { leader: "me", log: [] };
 const ui = { sort: "name", showAll: false };
 let S = deriveState("me", []);
-let toastTimer = null;
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -156,33 +155,8 @@ function recompute() {
   S = deriveState(match.leader, match.log);
 }
 
-function describeAction(step, value) {
-  const you = step.actor === "me";
-  switch (step.kind) {
-    case "pick":
-      return you ? `You picked ${heroLabel(value)}` : `Opponent picked ${heroLabel(value)}`;
-    case "ban":
-      return you ? `You banned ${heroLabel(value)}` : `Opponent banned your ${heroLabel(value)}`;
-    case "self-ban":
-      return you ? "Your secret ban saved" : `Opponent dropped ${heroLabel(value)}`;
-    case "choose":
-      return you
-        ? `Opponent will play ${heroLabel(value)}`
-        : `You will play ${heroLabel(value)}`;
-    case "map":
-      return `Map: ${value}`;
-    case "veto":
-      return value === "veto" ? "Map vetoed — leader re-picks" : "Map accepted";
-    case "position":
-      return value === "me" ? "You move first" : "Opponent moves first";
-    default:
-      return "";
-  }
-}
-
 function act(value, { fromGrid = false } = {}) {
   if (S.done) return;
-  const step = S.step;
   match.log.push(value);
   ui.showAll = false;
   save();
@@ -190,7 +164,6 @@ function act(value, { fromGrid = false } = {}) {
   if (search.value) search.value = "";
   recompute();
   render();
-  showToast(describeAction(step, value), true);
   if (fromGrid) $("#rec-title").scrollIntoView({ behavior: "smooth", block: "center" });
   if (navigator.vibrate) navigator.vibrate(12);
 }
@@ -202,7 +175,6 @@ function undo() {
   save();
   recompute();
   render();
-  showToast("Undone", false);
 }
 
 function resetAll() {
@@ -216,25 +188,6 @@ function resetAll() {
 function setLeader(side) {
   match.leader = side;
   resetAll();
-}
-
-function showToast(text, withUndo) {
-  const t = $("#toast");
-  t.replaceChildren(el("span", null, text));
-  if (withUndo) {
-    const btn = el("button", null, "Undo");
-    btn.type = "button";
-    btn.addEventListener("click", () => {
-      t.hidden = true;
-      undo();
-    });
-    t.appendChild(btn);
-  }
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    t.hidden = true;
-  }, 3200);
 }
 
 /* ---------------- Top bar ---------------- */
@@ -898,7 +851,6 @@ function bindUi() {
   $("#btn-random").addEventListener("click", () => {
     const side = Math.random() < 0.5 ? "me" : "opp";
     setLeader(side);
-    showToast(side === "me" ? "🎲 You are the leader" : "🎲 Opponent is the leader", false);
   });
 
   document.querySelectorAll(".chip-btn").forEach((b) => {
