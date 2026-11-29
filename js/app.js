@@ -1,5 +1,5 @@
-import { loadMatchupData } from "./load-data.js";
-import { getRecommendations } from "./engine.js";
+import { loadMatchupData } from "./load-data.js?v=dev";
+import { getRecommendations } from "./engine.js?v=dev";
 import {
   TEAM_SIZE,
   buildSteps,
@@ -7,9 +7,9 @@ import {
   remaining,
   heroPoolForStep,
   stepIsHeroChoice,
-} from "./flow.js";
-import { chooseRecs, mapRecs, vetoAdvice, headToHead } from "./endgame.js";
-import { BOXES } from "./boxes.js";
+} from "./flow.js?v=dev";
+import { chooseRecs, mapRecs, vetoAdvice, headToHead } from "./endgame.js?v=dev";
+import { BOXES } from "./boxes.js?v=dev";
 import {
   loadExcluded,
   isExcluded,
@@ -21,7 +21,7 @@ import {
   setMapExcluded,
   clearExcludedMaps,
   getExcludedMaps,
-} from "./pool.js";
+} from "./pool.js?v=dev";
 
 const STORAGE_KEY = "unmatched-match-v3";
 const UI_KEY = "unmatched-ui-v1";
@@ -823,6 +823,7 @@ function renderBoxes() {
     list.appendChild(btn);
   }
   $("#boxes-count").textContent = `${owned} of ${BOXES.length} boxes fully selected`;
+  $("#boxes-summary").textContent = `${owned}/${BOXES.length}`;
 }
 
 function renderPoolCount() {
@@ -830,8 +831,10 @@ function renderPoolCount() {
   const summary = `${excluded.size} excluded · ${activePoolSlugs().length} of ${allHeroSlugs().length} fighters in pool`;
   $("#pool-count").textContent = summary;
   $("#pool-tab-count").textContent = summary;
+  $("#fighters-summary").textContent = `${activePoolSlugs().length}/${allHeroSlugs().length} in pool`;
   const xm = getExcludedMaps();
   $("#maps-count").textContent = `${xm.size} excluded · ${DATA.maps.length - xm.size} of ${DATA.maps.length} maps available`;
+  $("#maps-summary").textContent = `${DATA.maps.length - xm.size}/${DATA.maps.length} available`;
 }
 
 /* ---------------- Render + events ---------------- */
@@ -874,6 +877,7 @@ function bindUi() {
     render();
   });
   $("#pool-search").addEventListener("input", renderPoolTab);
+  bindCollapsibles();
   $("#btn-boxes-all").addEventListener("click", () => setAllBoxes(true));
   $("#btn-boxes-none").addEventListener("click", () => setAllBoxes(false));
 
@@ -913,6 +917,26 @@ function bindUi() {
   });
 
   window.addEventListener("resize", renderTopbar);
+}
+
+const SECTIONS_KEY = "unmatched-sections-v1";
+
+/** Remember which Excluded-tab sections are open. */
+function bindCollapsibles() {
+  let saved = {};
+  try {
+    saved = JSON.parse(safeGet(SECTIONS_KEY) || "{}");
+  } catch {
+    /* ignore */
+  }
+  document.querySelectorAll("details[data-section]").forEach((d) => {
+    const key = d.dataset.section;
+    if (key in saved) d.open = !!saved[key];
+    d.addEventListener("toggle", () => {
+      saved[key] = d.open;
+      safeSet(SECTIONS_KEY, JSON.stringify(saved));
+    });
+  });
 }
 
 async function loadUpdatedDate() {

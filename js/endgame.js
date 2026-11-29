@@ -1,5 +1,5 @@
 /** Steps 5–8: choosing the opponent's fighter, map pick / veto. */
-import { scoreVsTeamWeighted, matchupPrior } from "./engine.js";
+import { scoreVsTeamWeighted, matchupPrior } from "./engine.js?v=dev";
 
 /** Pseudo-games that shrink thin per-map samples toward the fighter's overall WR. */
 export const MAP_PRIOR_GAMES = 30;

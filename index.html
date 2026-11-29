@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#12151c" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>Unmatched Counter Pick</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=dev" />
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -84,8 +84,11 @@
     </div>
 
     <div id="panel-pool" class="tab-panel" hidden>
-      <section class="panel">
-        <h2>Your boxes</h2>
+      <details class="panel collapsible" data-section="boxes" open>
+        <summary>
+          <h2>Your boxes</h2>
+          <span id="boxes-summary" class="summary-count"></span>
+        </summary>
         <p class="hint">Tap a box to add or remove all its fighters and maps. Fine-tune single fighters and maps below.</p>
         <div class="controls-row">
           <button type="button" id="btn-boxes-all" class="btn secondary">All boxes</button>
@@ -93,9 +96,12 @@
         </div>
         <p id="boxes-count" class="hint"></p>
         <div id="box-list" class="box-list"></div>
-      </section>
-      <section class="panel">
-        <h2>Excluded fighters</h2>
+      </details>
+      <details class="panel collapsible" data-section="fighters">
+        <summary>
+          <h2>Excluded fighters</h2>
+          <span id="fighters-summary" class="summary-count"></span>
+        </summary>
         <p class="hint">Checked fighters are removed from draft, bans and tips (e.g. ones nobody owns).</p>
         <div class="controls-row">
           <button type="button" id="btn-pool-default" class="btn secondary">Defaults</button>
@@ -106,16 +112,19 @@
           <input type="search" id="pool-search" class="search" placeholder="Search fighters…" autocomplete="off" />
         </div>
         <div id="pool-list" class="pool-list"></div>
-      </section>
-      <section class="panel">
-        <h2>Excluded maps</h2>
+      </details>
+      <details class="panel collapsible" data-section="maps">
+        <summary>
+          <h2>Excluded maps</h2>
+          <span id="maps-summary" class="summary-count"></span>
+        </summary>
         <p class="hint">Checked maps are never suggested or offered (e.g. boards you don't have).</p>
         <div class="controls-row">
           <button type="button" id="btn-maps-all" class="btn secondary">Clear all</button>
         </div>
         <p id="maps-count" class="hint"></p>
         <div id="map-pool-list" class="pool-list"></div>
-      </section>
+      </details>
       <p class="footer">
         Stats: <a href="https://www.tabletopleague.com/games/unmatched/stats/characters" target="_blank" rel="noopener">UMLeague · Tabletop League</a>
         <br /><span id="data-updated"></span>
@@ -136,6 +145,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=dev"></script>
 </body>
 </html>

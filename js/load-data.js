@@ -129,16 +129,16 @@ function parseMaps(text) {
 
 export async function loadMatchupData() {
   const [heroesText, matchupsText, playsText, mapsText] = await Promise.all([
-    fetch("data/heroes.csv").then((r) => {
+    fetch("data/heroes.csv", { cache: "no-cache" }).then((r) => {
       if (!r.ok) throw new Error("heroes.csv not found");
       return r.text();
     }),
-    fetch("data/matchups.csv").then((r) => {
+    fetch("data/matchups.csv", { cache: "no-cache" }).then((r) => {
       if (!r.ok) throw new Error("matchups.csv not found");
       return r.text();
     }),
-    fetch("data/plays.csv").then((r) => (r.ok ? r.text() : "")),
-    fetch("data/maps.csv")
+    fetch("data/plays.csv", { cache: "no-cache" }).then((r) => (r.ok ? r.text() : "")),
+    fetch("data/maps.csv", { cache: "no-cache" })
       .then((r) => (r.ok ? r.text() : ""))
       .catch(() => ""),
   ]);
