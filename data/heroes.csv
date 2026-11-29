@@ -1,75 +1,79 @@
 slug,name,win_pct,plays,rating_pct,tier,bt_pct,bt_games
-achilles,Achilles,54.3,4007,58.1,B,58.1,4011
-alice,Alice,48.0,2311,50.2,C,50.2,444
-ancient-leshen,Ancient Leshen,45.9,1167,51.5,B,51.5,386
-angel,Angel,37.4,243,42.5,C,42.5,39
-annie-christmas,Annie Christmas,51.0,2114,50.8,C,50.8,484
-beowulf,Beowulf,45.0,1219,43.0,C,43.0,224
-bigfoot,Bigfoot,53.1,3818,58.3,B,58.3,919
-black-panther,Black Panther,49.3,1968,44.2,C,44.2,503
-black-widow,Black Widow,43.1,1922,45.4,C,45.4,1924
-blackbeard,Blackbeard,57.8,1373,61.2,A,61.2,1374
-bloody-mary,Bloody Mary,44.8,1544,41.1,D,41.1,229
-bruce-lee,Bruce Lee,50.2,2158,54.4,B,54.4,424
-buffy,Buffy,43.7,552,40.5,D,40.5,110
-bullseye,Bullseye,40.9,1636,45.0,C,45.0,371
-chupacabra,Chupacabra,43.9,1211,47.3,C,47.3,297
-ciri,Ciri,51.0,1513,55.7,C,55.7,1513
-cloak-dagger,Cloak Dagger,48.1,772,51.7,B,51.7,204
-daredevil,Daredevil,43.0,2748,44.4,C,44.4,729
-deadpool,Deadpool,49.2,303,41.9,D,41.9,36
-doctor-strange,Doctor Strange,52.6,1705,58.5,A,58.5,1706
-donatello,Donatello,51.7,814,45.4,C,45.4,237
-dr-jill-trent,Dr. Jill Trent,51.1,2630,56.0,C,56.0,2323
-dr-sattler,Dr. Sattler,53.9,1090,53.3,B,53.3,207
-dracula,Dracula,50.9,2613,56.4,C,56.4,571
-elektra,Elektra,66.4,614,69.6,S,69.6,148
-eredin,Eredin,52.3,1361,58.2,B,58.2,307
-george-washington,George Washington,33.9,227,32.9,F,32.9,49
-geralt-of-rivia,Geralt of Rivia,49.8,1674,44.7,C,44.7,428
-ghost-rider,Ghost Rider,38.3,1159,44.3,C,44.3,186
-golden-bat,Golden Bat,54.6,2876,58.2,B,58.2,686
-hamlet,Hamlet,34.8,557,34.3,D,34.3,147
-houdini,Houdini,54.9,3457,63.4,A,63.4,855
-ingen,InGen,50.8,1837,62.5,A,62.5,416
-invisible-man,Invisible Man,39.6,952,33.1,D,33.1,159
-jekyll-hyde,Jekyll Hyde,40.8,955,42.5,C,42.5,128
-john-henry,John Henry,52.5,467,62.6,A,62.6,92
-king-arthur,King Arthur,38.2,809,45.9,C,45.9,133
-krang,Krang,51.7,553,38.5,D,38.5,191
-leonardo,Leonardo,47.1,497,54.0,B,54.0,173
-little-red-riding-hood,Little Red Riding Hood,49.5,3426,52.9,B,52.9,3426
-loki,Loki,46.9,1341,49.9,C,49.9,327
-luke-cage,Luke Cage,53.2,3559,57.1,B,57.1,747
-medusa,Medusa,57.7,3468,63.8,A,63.8,745
-michelangelo,Michelangelo,42.6,636,58.5,A,58.5,202
-moon-knight,Moon Knight,50.5,2830,55.1,C,55.1,656
-ms-marvel,Ms. Marvel,43.0,612,33.8,D,33.8,127
-muhammad-ali,Muhammad Ali,43.2,433,46.2,C,46.2,435
-nikola-tesla,Nikola Tesla,50.9,3363,55.5,C,55.5,1022
-oda-nobunaga,Oda Nobunaga,46.8,447,44.2,C,44.2,447
-pandora,Pandora,44.3,1058,48.7,C,48.7,276
-philippa,Philippa,41.3,1094,43.9,C,43.9,1094
-raphael,Raphael,59.9,1503,63.4,A,63.4,1503
-raptors,Raptors,54.9,2159,57.2,B,57.2,2161
-robin-hood,Robin Hood,42.7,2225,47.1,C,47.1,532
-rosie-the-riveter,Rosie the Riveter,53.4,176,67.6,A,67.6,51
-shakespeare,Shakespeare,42.6,904,46.5,C,46.5,225
-she-hulk,She-Hulk,52.5,1856,57.6,B,57.6,476
-sherlock-holmes,Sherlock Holmes,60.9,1260,60.9,A,60.9,366
-shredder,Shredder,52.1,785,55.4,C,55.4,785
-sinbad,Sinbad,51.5,2435,54.8,C,54.8,2435
-spider-man,Spider-Man,39.1,626,33.3,D,33.3,157
-spike,Spike,35.7,171,33.1,D,33.1,24
-squirrel-girl,Squirrel Girl,46.7,259,41.6,D,41.6,259
-sun-wukong,Sun Wukong,56.2,2795,65.8,A,65.8,693
-t-rex,T. Rex,57.6,2484,67.2,A,67.2,512
-the-genie,The Genie,47.0,2976,48.9,C,48.9,754
-the-wayward-sisters,The Wayward Sisters,45.8,812,47.6,C,47.6,812
-titania,Titania,47.2,1403,46.0,C,46.0,404
-tomoe-gozen,Tomoe Gozen,50.0,3120,53.8,B,53.8,919
-willow,Willow,23.2,151,17.2,F,17.2,25
-winter-soldier,Winter Soldier,38.4,1640,42.0,D,42.0,1642
-wyatt-earp,Wyatt Earp,44.2,484,56.5,C,56.5,115
-yennefer-triss,Yennefer Triss,52.0,1983,55.6,C,55.6,687
-yennenga,Yennenga,52.8,4635,52.1,B,52.1,1278
+abe-sapien,Abe Sapien,59.0,625,55.0,A,55.0,625
+achilles,Achilles,54.1,1077,54.9,A,54.9,1080
+alice,Alice,49.6,1134,49.4,B,49.4,1138
+ancient-leshen,Ancient Leshen,42.5,551,44.2,C,44.2,552
+angel,Angel,37.0,54,42.3,D,42.3,54
+annie-christmas,Annie Christmas,50.3,791,50.6,B,50.6,801
+baba-yaga,Baba Yaga,42.7,531,43.5,C,43.5,532
+beowulf,Beowulf,48.8,160,47.6,B,47.6,160
+bigfoot,Bigfoot,57.3,723,58.0,S,58.0,728
+black-panther,Black Panther,54.4,609,51.3,B,51.3,609
+black-widow,Black Widow,45.1,512,43.1,C,43.1,512
+blackbeard,Blackbeard,56.2,1196,53.8,A,53.8,1202
+bloody-mary,Bloody Mary,47.6,212,46.1,C,46.1,215
+bruce-lee,Bruce Lee,52.2,1313,51.7,B,51.7,1318
+buffy,Buffy,41.8,237,43.8,C,43.8,237
+bullseye,Bullseye,46.4,604,48.9,B,48.9,606
+chupacabra,Chupacabra,44.0,816,46.7,C,46.7,818
+ciri,Ciri,50.5,939,51.6,B,51.6,945
+cloak-dagger,Cloak & Dagger,48.5,169,47.4,C,47.4,169
+daredevil,Daredevil,43.5,1317,44.4,C,44.4,1325
+deadpool,Deadpool,52.4,42,49.1,B,49.1,42
+doctor-strange,Doctor Strange,53.5,1233,53.0,A,53.0,1247
+donatello,Donatello,50.7,1342,49.5,B,49.5,1347
+dr-jill-trent,Dr. Jill Trent,53.2,1054,52.0,B,52.0,1056
+dr-sattler,Dr. Sattler,48.6,210,47.3,C,47.3,209
+dracula,Dracula,49.3,663,48.8,B,48.8,676
+elektra,Elektra,51.9,233,51.1,B,51.1,233
+eredin,Eredin,54.8,1028,53.6,A,53.6,1027
+george-washington,George Washington,36.8,633,37.0,D,37.0,647
+geralt-of-rivia,Geralt of Rivia,49.3,1137,49.4,B,49.4,1138
+ghost-rider,Ghost Rider,40.7,214,44.4,C,44.4,214
+golden-bat,Golden Bat,51.4,1666,53.3,A,53.3,1685
+hamlet,Hamlet,40.6,155,41.7,D,41.7,155
+hellboy,Hellboy,62.9,542,59.3,S,59.3,542
+houdini,Houdini,54.3,1014,54.6,A,54.6,1018
+ingen,InGen,51.9,640,49.9,B,49.9,646
+invisible-man,Invisible Man,33.8,136,39.3,D,39.3,136
+jekyll-hyde,Jekyll & Hyde,41.8,98,46.1,C,46.1,98
+john-henry,John Henry,54.0,1120,54.9,A,54.9,1147
+king-arthur,King Arthur,40.4,99,42.3,D,42.3,100
+krang,Krang,50.9,564,51.7,B,51.7,564
+leonardo,Leonardo,48.6,953,48.4,B,48.4,953
+little-red-riding-hood,Little Red Riding Hood,51.0,1769,50.7,B,50.7,1774
+liz-sherman,Liz Sherman,38.2,573,41.3,D,41.3,574
+loki,Loki,44.5,959,45.0,C,45.0,968
+luke-cage,Luke Cage,53.2,1085,53.4,A,53.4,1092
+medusa,Medusa,48.2,812,52.5,A,52.5,821
+michelangelo,Michelangelo,43.5,754,43.9,C,43.9,755
+moon-knight,Moon Knight,51.4,1171,51.2,B,51.2,1175
+ms-marvel,Ms. Marvel,47.6,187,45.0,C,45.0,188
+muhammad-ali,Muhammad Ali,48.4,1148,47.9,B,47.9,1151
+nikola-tesla,Nikola Tesla,51.3,1551,52.2,B,52.2,1563
+oda-nobunaga,Oda Nobunaga,52.7,93,49.3,B,49.3,93
+pandora,Pandora,41.5,816,41.3,D,41.3,819
+philippa,Philippa,43.6,850,43.4,C,43.4,853
+raphael,Raphael,57.9,1684,57.3,A,57.3,1707
+raptors,Raptors,53.5,809,52.7,A,52.7,813
+robin-hood,Robin Hood,41.9,613,44.1,C,44.1,616
+rosie-the-riveter,Rosie the Riveter,53.2,679,53.3,A,53.3,692
+shakespeare,Shakespeare,50.1,471,49.0,B,49.0,471
+she-hulk,She-Hulk,54.9,760,55.1,A,55.1,760
+sherlock-holmes,Sherlock Holmes,50.3,457,53.3,A,53.3,457
+shredder,Shredder,52.0,1330,50.9,B,50.9,1335
+sinbad,Sinbad,51.0,898,51.1,B,51.1,898
+spider-man,Spider-Man,44.7,103,45.4,C,45.4,103
+spike,Spike,45.5,44,46.3,C,46.3,45
+squirrel-girl,Squirrel Girl,38.6,70,42.0,D,42.0,70
+sun-wukong,Sun Wukong,51.1,848,53.3,A,53.3,858
+t-rex,T. Rex,59.5,469,57.4,A,57.4,471
+the-genie,The Genie,50.4,1205,48.0,B,48.0,1212
+the-wayward-sisters,The Wayward Sisters,44.9,283,44.6,C,44.6,284
+titania,Titania,45.1,483,46.0,C,46.0,483
+tomoe-gozen,Tomoe Gozen,47.9,1327,49.0,B,49.0,1332
+willow,Willow,25.0,24,,,,
+winter-soldier,Winter Soldier,33.8,400,35.6,D,35.6,405
+wyatt-earp,Wyatt Earp,48.0,2203,48.3,B,48.3,2224
+yennefer-triss,Yennefer & Triss,49.3,1551,50.2,B,50.2,1566
+yennenga,Yennenga,53.4,1045,53.5,A,53.5,1056

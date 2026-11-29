@@ -1,0 +1,9 @@
+{
+  "name": "Unmatched Counter Pick",
+  "short_name": "Counter Pick",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#12151c",
+  "theme_color": "#12151c"
+}

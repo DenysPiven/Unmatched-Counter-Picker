@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""Download UMLeague matchup stats from Tabletop League into data/*.csv."""
+"""Download UMLeague matchup stats from Tabletop League into data/*.csv.
 
+Each fighter page lists every opponent with a raw W-L record
+(Tabletop League's current window: last 365 days). We store the real
+record only — the site's "est." smoothed % is ignored.
+"""
+
+import html as html_lib
+import importlib.util
 import re
 import subprocess
 import sys
@@ -11,44 +18,51 @@ from pathlib import Path
 BASE = "https://www.tabletopleague.com/games/unmatched/stats/characters"
 ROOT = Path(__file__).resolve().parents[1]
 
-sys.path.insert(0, str(ROOT / "scripts"))
-from roster import OFFICIAL_SLUGS  # noqa: E402
-
-ENTRY_RE = re.compile(
-    r'\\"wins\\":(\d+),\\"plays\\":(\d+),\\"losses\\":(\d+).*?'
-    r'\\"opponent_name\\":\\"([^"\\]+)\\",\\"opponent_slug\\":\\"([a-z0-9-]+)\\"'
+_spec = importlib.util.spec_from_file_location(
+    "fetch_tier_list", ROOT / "scripts" / "fetch-tier-list.py"
 )
-OVERALL_RE = re.compile(
-    r">([\d,]+)</p><p class=\"text-sm text-muted-foreground\">Plays</p></div><div>"
-    r"<p class=\"text-2xl font-bold[^\"]*\">([\d.]+)%</p>"
-    r"<p class=\"text-sm text-muted-foreground\">Win Rate</p></div><div>"
-    r"<p class=\"text-2xl font-bold[^\"]*\">([\d.]+)%</p>"
-    r"<p class=\"text-sm text-muted-foreground\">Rating"
+tier_mod = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tier_mod)
+
+ROW_RE = re.compile(
+    r'<a [^>]*data-testid="fighter-matchup-row"[^>]*'
+    r'href="/games/unmatched/stats/characters/([a-z0-9-]+)"[^>]*>(.*?)</a>',
+    re.S,
 )
-
-
-def is_alt_slug(slug: str) -> bool:
-    return "-alt-10" in slug
+RECORD_RE = re.compile(r"\|(\d+)-(\d+)\|")
+TITLE_RE = re.compile(r"<title>([^<]+?)(?:\s+[—–|-]\s|<)")
 
 
 def fetch(url: str) -> str:
-    r = subprocess.run(
-        ["curl", "-sL", url],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=True,
-    )
-    return r.stdout
+    for attempt in range(4):
+        try:
+            r = subprocess.run(
+                ["curl", "-sfL", url],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=True,
+            )
+            return r.stdout
+        except subprocess.CalledProcessError:
+            time.sleep(2 ** attempt)
+    raise RuntimeError(f"failed to fetch {url}")
 
 
-def write_int_matrix(
-    path: Path,
-    data: dict[str, dict[str, int]],
-    slugs: list[str],
-    *,
-    as_pct: bool = False,
-) -> None:
+def parse_matchups(page: str) -> dict[str, tuple[int, int]]:
+    """opponent slug → (wins, losses)."""
+    out: dict[str, tuple[int, int]] = {}
+    for slug, inner in ROW_RE.findall(page):
+        if slug in out or "-alt-10" in slug:
+            continue
+        text = html_lib.unescape(re.sub(r"<[^>]+>", "|", inner))
+        m = RECORD_RE.search(text)
+        if m:
+            out[slug] = (int(m.group(1)), int(m.group(2)))
+    return out
+
+
+def write_matrix(path: Path, data: dict[str, dict[str, float]], slugs: list[str]) -> None:
     import csv
 
     with path.open("w", newline="", encoding="utf-8") as f:
@@ -57,88 +71,87 @@ def write_int_matrix(
         for hero in slugs:
             row = [hero]
             for opp in slugs:
-                if hero == opp:
-                    row.append("")
-                    continue
-                v = data.get(hero, {}).get(opp)
-                if v is None:
-                    row.append("")
-                elif as_pct:
-                    row.append(round(v * 100, 1))
-                else:
-                    row.append(int(v))
+                v = None if hero == opp else data.get(hero, {}).get(opp)
+                row.append("" if v is None else v)
             w.writerow(row)
 
 
 def main() -> None:
-    from fetch_tier_list import fetch, parse_tier_list, write_heroes_csv  # noqa: E402
+    index = fetch(BASE)
+    tier = tier_mod.parse_tier_list(index)
+    slugs = tier_mod.roster_slugs(index)
+    print(f"Roster: {len(slugs)} fighters ({len(tier)} rated)")
 
-    slugs = list(OFFICIAL_SLUGS)
-    official_set = set(slugs)
-    print(f"Official roster: {len(slugs)} fighters")
-
-    win_rates: dict[str, dict[str, float]] = {}
-    play_counts: dict[str, dict[str, int]] = {}
-    overall: dict[str, tuple[int, float, float | None]] = {}
-    names: dict[str, str] = {}
+    records: dict[str, dict[str, tuple[int, int]]] = {}
+    names: dict[str, str] = {s: t["name"] for s, t in tier.items()}
 
     for i, slug in enumerate(slugs):
         page = fetch(f"{BASE}/{slug}")
-        om = OVERALL_RE.search(page)
-        if om:
-            total_plays = int(om.group(1).replace(",", ""))
-            win_pct = float(om.group(2))
-            rating = float(om.group(3))
-            overall[slug] = (total_plays, win_pct, rating)
-        entries = ENTRY_RE.findall(page)
-        hero_wr: dict[str, float] = {}
-        hero_plays: dict[str, int] = {}
-        for wins, plays, _losses, opp_name, opp_slug in entries:
-            if is_alt_slug(opp_slug) or opp_slug not in official_set:
-                continue
-            plays_i = int(plays)
-            if plays_i:
-                hero_plays[opp_slug] = plays_i
-                hero_wr[opp_slug] = round(int(wins) / plays_i, 4)
-                names[opp_slug] = opp_name
-        win_rates[slug] = hero_wr
-        play_counts[slug] = hero_plays
-        nm = re.search(r"# ([^\n<]+)", page)
-        names[slug] = nm.group(1).strip() if nm else slug.replace("-", " ").title()
-        if (i + 1) % 15 == 0:
+        records[slug] = parse_matchups(page)
+        if slug not in names:
+            m = TITLE_RE.search(page)
+            names[slug] = (
+                html_lib.unescape(m.group(1)).strip()
+                if m
+                else slug.replace("-", " ").title()
+            )
+        if (i + 1) % 10 == 0:
             print(f"  {i + 1}/{len(slugs)}")
-        time.sleep(0.08)
+        time.sleep(0.1)
+
+    slug_set = set(slugs)
+    win_pct: dict[str, dict[str, float]] = {}
+    plays: dict[str, dict[str, int]] = {}
+    overall: dict[str, tuple[int, float, float | None]] = {}
+
+    for hero in slugs:
+        win_pct[hero], plays[hero] = {}, {}
+        for opp in slugs:
+            if opp == hero:
+                continue
+            # Prefer hero's own page; fall back to mirror of opponent's page.
+            rec = records[hero].get(opp)
+            if rec is None and hero in records.get(opp, {}):
+                l, w = records[opp][hero]
+                rec = (w, l)
+            if not rec or sum(rec) == 0:
+                continue
+            n = sum(rec)
+            plays[hero][opp] = n
+            win_pct[hero][opp] = round(rec[0] / n * 100, 1)
+
+        w = sum(r[0] for o, r in records[hero].items() if o in slug_set)
+        n = sum(sum(r) for o, r in records[hero].items() if o in slug_set)
+        rating = tier.get(hero, {}).get("bt_pct")
+        overall[hero] = (n, (w / n * 100) if n else 0.0, rating)
 
     data_dir = ROOT / "data"
     data_dir.mkdir(exist_ok=True)
+    tier_mod.write_heroes_csv(data_dir / "heroes.csv", names, overall, tier, slugs)
+    write_matrix(data_dir / "matchups.csv", win_pct, slugs)
+    write_matrix(data_dir / "plays.csv", plays, slugs)
 
-    print("Fetching tier list…")
-    tier_html = fetch(
-        "https://www.tabletopleague.com/games/unmatched/stats/characters"
-    )
-    tier = parse_tier_list(tier_html)
-
-    write_heroes_csv(data_dir / "heroes.csv", names, overall, tier, slugs)
-    write_int_matrix(data_dir / "matchups.csv", win_rates, slugs, as_pct=True)
-    write_int_matrix(data_dir / "plays.csv", play_counts, slugs)
-
-    meta = data_dir / "SOURCE.txt"
-    meta.write_text(
-        f"Source: Tabletop League / UMLeague\n"
+    (data_dir / "SOURCE.txt").write_text(
+        "Source: Tabletop League / UMLeague\n"
         f"URL: {BASE}\n"
         f"Updated: {date.today().isoformat()}\n"
-        f"heroes.csv — names, overall stats, Bradley-Terry tier\n"
-        f"matchups.csv — win % (row vs column)\n"
-        f"plays.csv — recorded games per matchup (for weighted stats)\n",
+        "Window: last 365 days (Tabletop League default)\n"
+        "heroes.csv — names, overall stats, Bradley-Terry tier (bt_pct = 50 + edge)\n"
+        "matchups.csv — win % (row vs column)\n"
+        "plays.csv — recorded games per matchup (for weighted stats)\n",
         encoding="utf-8",
     )
-    print(f"Wrote {data_dir / 'heroes.csv'} ({len(tier)} with tier data)")
-    print(f"Wrote {data_dir / 'matchups.csv'} ({len(slugs)}x{len(slugs)})")
-    print(f"Wrote {data_dir / 'plays.csv'}")
+    roster_py = ROOT / "scripts" / "roster.py"
+    body = "\n".join(
+        "    " + " ".join(slugs[i : i + 10]) for i in range(0, len(slugs), 10)
+    )
+    roster_py.write_text(
+        f'"""Official Tabletop League / UMLeague roster ({len(slugs)} fighters)."""\n\n'
+        f'OFFICIAL_SLUGS = sorted(\n    """\n{body}\n    """.split()\n)\n',
+        encoding="utf-8",
+    )
+    print(f"Wrote heroes.csv, matchups.csv, plays.csv ({len(slugs)}x{len(slugs)})")
 
 
 if __name__ == "__main__":
     main()
-    import runpy
-
-    runpy.run_path(str(ROOT / "scripts" / "fill-matchups.py"), run_name="__main__")

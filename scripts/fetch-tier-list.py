@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Fetch UMLeague Bradley-Terry tier list and merge into data/heroes.csv."""
+"""Fetch UMLeague tier list (Bradley-Terry edge) and merge into data/heroes.csv.
+
+Tabletop League shows a table: fighter · edge vs the field (+pp over 50%) ·
+"<T> tier · likely … · N games". We store bt_pct = 50 + edge.
+"""
 
 import csv
+import html as html_lib
 import re
 import subprocess
 from pathlib import Path
@@ -22,19 +27,10 @@ HERO_FIELDS = [
     "bt_games",
 ]
 
-BT_ARIA = re.compile(
-    r'characters/([a-z0-9-]+)\\",\\"aria-label\\":\\"[^"]+: '
-    r"([\d.]+) percent expected win rate over (\d+) games\\\""
-)
-
-# First fighter in each tier group inside the Tier F section chunk (stream order).
-BF_TIER_STARTS = (
-    ("george-washington", "F"),
-    ("she-hulk", "B"),
-    ("wyatt-earp", "C"),
-    ("bruce-lee", "B"),
-    ("pandora", "C"),
-    ("buffy", "D"),
+TIER_ROW = re.compile(
+    r'characters/([a-z0-9-]+)">([^<]+)</a></td>'
+    r"<td[^>]*>([+\-−]?[\d.]+)</td>"
+    r"<td[^>]*>([A-Z]) tier · likely [^·]*· ([\d,]+) games</td>"
 )
 
 
@@ -49,88 +45,30 @@ def fetch(url: str) -> str:
     return r.stdout
 
 
-def _section_bounds(html: str, letter: str, next_letter: str) -> tuple[int, int]:
-    start_pat = rf'\\"section\\",\\"{letter}\\",\{{\\"aria-label\\":\\"Tier {letter},'
-    next_pat = rf'\\"section\\",\\"{next_letter}\\",\{{\\"aria-label\\":\\"Tier {next_letter},'
-    m = re.search(start_pat, html)
-    if not m:
-        return 0, 0
-    m2 = re.search(next_pat, html[m.end() :])
-    end = m.end() + m2.start() if m2 else m.end() + 20_000
-    return m.start(), end
-
-
-def _parse_bt_entries(html: str, start: int, end: int) -> list[tuple[str, float, int, int]]:
-    """Return (slug, bt_pct, bt_games, position) within [start, end)."""
-    out: list[tuple[str, float, int, int]] = []
-    for m in BT_ARIA.finditer(html[start:end]):
-        slug = m.group(1)
-        games = int(m.group(3))
-        if games < MIN_BT_GAMES or "-alt-10" in slug:
-            continue
-        out.append((slug, float(m.group(2)), games, start + m.start()))
-    return out
-
-
-def _chunk_bounds(html: str, start_key: str, end_key: str) -> tuple[int, int]:
-    s = html.find(start_key)
-    e = html.find(end_key, s)
-    return s, e if e != -1 else s + 120_000
-
-
-def _parse_bf_chunk_tiers(f_chunk: str) -> dict[str, dict[str, float | int | str]]:
-    """Assign tiers for fighters listed in the Tier F section chunk."""
-    out: dict[str, dict[str, float | int | str]] = {}
-    current_tier = "F"
-    transitions = dict(BF_TIER_STARTS)
-
-    for m in BT_ARIA.finditer(f_chunk):
-        slug = m.group(1)
-        games = int(m.group(3))
-        if games < MIN_BT_GAMES or "-alt-10" in slug:
-            continue
-        if slug in transitions:
-            current_tier = transitions[slug]
-        out[slug] = {
-            "tier": current_tier,
-            "bt_pct": float(m.group(2)),
-            "bt_games": games,
-        }
-
-    return out
-
-
 def parse_tier_list(html: str) -> dict[str, dict[str, float | int | str]]:
-    """Parse tier + Bradley-Terry stats from Tabletop League tier list page."""
+    """slug → {name, tier, bt_pct, bt_games, edge}."""
     data: dict[str, dict[str, float | int | str]] = {}
-
-    for letter, nxt in (("S", "A"), ("A", "B")):
-        s, e = _section_bounds(html, letter, nxt)
-        for slug, pct, games, _ in _parse_bt_entries(html, s, e):
-            data[slug] = {"tier": letter, "bt_pct": pct, "bt_games": games}
-
-    for letter, start_key, end_key in (
-        ("B", '[1,"bc:', '[1,"bd:'),
-        ("C", '[1,"bd:', '[1,"be:'),
-        ("D", '[1,"be:', '[1,"bf:'),
-    ):
-        s, e = _chunk_bounds(html, start_key, end_key)
-        for slug, pct, games, _ in _parse_bt_entries(html, s, e):
-            data[slug] = {"tier": letter, "bt_pct": pct, "bt_games": games}
-
-    # Remaining fighters live in the Tier F section chunk (multi-column masonry).
-    f_start = html.find('[1,"bf:')
-    f_end = html.find('[1,"bg:', f_start)
-    if f_end == -1:
-        f_end = f_start + 120_000
-    f_chunk = html[f_start:f_end]
-
-    bf_data = _parse_bf_chunk_tiers(f_chunk)
-    for slug, entry in bf_data.items():
-        if slug not in data:
-            data[slug] = entry
-
+    for slug, name, edge, tier, games in TIER_ROW.findall(html):
+        if "-alt-10" in slug or slug in data:
+            continue
+        games_i = int(games.replace(",", ""))
+        if games_i < MIN_BT_GAMES:
+            continue
+        edge_f = float(edge.replace("−", "-"))
+        data[slug] = {
+            "name": html_lib.unescape(name).strip(),
+            "tier": tier,
+            "edge": edge_f,
+            "bt_pct": round(50 + edge_f, 1),
+            "bt_games": games_i,
+        }
     return data
+
+
+def roster_slugs(html: str) -> list[str]:
+    """Every fighter slug linked from the characters page."""
+    slugs = set(re.findall(r"/stats/characters/([a-z0-9-]+)", html))
+    return sorted(s for s in slugs if "-alt-10" not in s)
 
 
 def write_heroes_csv(
@@ -163,19 +101,15 @@ def write_heroes_csv(
 def merge_tier_into_heroes(path: Path, tier: dict[str, dict]) -> int:
     """Update tier columns in an existing heroes.csv."""
     rows = list(csv.DictReader(path.open(encoding="utf-8")))
-    if not rows:
-        return 0
     updated = 0
     for row in rows:
         t = tier.get(row["slug"])
         if not t:
-            row["tier"] = row.get("tier", "")
-            row["bt_pct"] = row.get("bt_pct", "")
-            row["bt_games"] = row.get("bt_games", "")
             continue
         row["tier"] = t["tier"]
         row["bt_pct"] = t["bt_pct"]
         row["bt_games"] = t["bt_games"]
+        row["rating_pct"] = t["bt_pct"]
         updated += 1
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=HERO_FIELDS, extrasaction="ignore")
@@ -184,24 +118,13 @@ def merge_tier_into_heroes(path: Path, tier: dict[str, dict]) -> int:
     return updated
 
 
-def fetch_tier_list(slugs: list[str] | None = None) -> int:
-    import sys
-
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from roster import OFFICIAL_SLUGS  # noqa: E402
-
-    roster = list(slugs or OFFICIAL_SLUGS)
-    html = fetch(TIER_PAGE)
-    tier = parse_tier_list(html)
-    HEROES_PATH.parent.mkdir(exist_ok=True)
-    if HEROES_PATH.is_file():
-        n = merge_tier_into_heroes(HEROES_PATH, tier)
-        print(f"Updated tier columns in {HEROES_PATH} ({n}/{len(roster)} fighters)")
-    else:
-        names = {s: s.replace("-", " ").title() for s in roster}
-        write_heroes_csv(HEROES_PATH, names, {}, tier, roster)
-        print(f"Wrote {HEROES_PATH} ({len(tier)} with tier data)")
-    return len(tier)
+def fetch_tier_list() -> int:
+    tier = parse_tier_list(fetch(TIER_PAGE))
+    if not HEROES_PATH.is_file():
+        raise SystemExit("data/heroes.csv missing — run fetch-matchups.py first")
+    n = merge_tier_into_heroes(HEROES_PATH, tier)
+    print(f"Updated tier columns in {HEROES_PATH} ({n} fighters)")
+    return n
 
 
 if __name__ == "__main__":

@@ -4,84 +4,110 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#1a1f2e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Counter Pick" />
+  <meta name="theme-color" content="#12151c" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <title>Unmatched Counter Pick</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <header class="header">
-    <h1>Unmatched Counter Pick</h1>
-    <p class="sub">4+4 draft · bans · UMLeague stats</p>
+  <header class="topbar" id="topbar">
+    <div class="topbar-row">
+      <div class="phase">
+        <span id="turn-chip" class="turn-chip">…</span>
+        <span id="phase-label" class="phase-label">Loading…</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="btn-undo" class="icon-btn" aria-label="Undo last action" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          <span>Undo</span>
+        </button>
+        <button type="button" id="btn-reset" class="icon-btn danger" aria-label="Reset draft">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="progress" class="progress" aria-hidden="true"></div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button type="button" class="tab active" data-tab="draft" role="tab">Draft</button>
-    <button type="button" class="tab" data-tab="pool" role="tab">Excluded</button>
+  <main>
+    <div id="panel-draft" class="tab-panel">
+      <section class="panel setup-panel" id="setup-panel">
+        <div class="segmented" role="radiogroup" aria-label="Your pick order">
+          <button type="button" class="seg" data-leader="me" role="radio">I pick first</button>
+          <button type="button" class="seg" data-leader="opp" role="radio">I pick second</button>
+        </div>
+        <p id="pool-count" class="hint"></p>
+      </section>
+
+      <section class="panel teams-panel">
+        <div class="team team-me">
+          <h2>You</h2>
+          <ul id="my-team" class="slots"></ul>
+        </div>
+        <div class="team team-opp">
+          <h2>Opponent</h2>
+          <ul id="opp-team" class="slots"></ul>
+        </div>
+        <p id="secret-status" class="secret-status" hidden></p>
+      </section>
+
+      <section class="panel">
+        <h2 id="rec-title">Recommendations</h2>
+        <ol id="rec-list" class="rec-list"></ol>
+        <button type="button" id="btn-more" class="btn ghost full" hidden>Show more</button>
+      </section>
+
+      <section class="panel" id="grid-panel">
+        <div class="grid-head">
+          <h2 id="grid-title">All fighters</h2>
+          <div class="sort-toggle" role="group" aria-label="Sort">
+            <button type="button" class="chip-btn" data-sort="name">A–Z</button>
+            <button type="button" class="chip-btn" data-sort="tier">Tier</button>
+          </div>
+        </div>
+        <div class="search-wrap">
+          <input type="search" id="search" class="search" placeholder="Search fighter…" autocomplete="off" enterkeyhint="search" />
+        </div>
+        <div id="hero-grid" class="hero-grid"></div>
+      </section>
+    </div>
+
+    <div id="panel-pool" class="tab-panel" hidden>
+      <section class="panel">
+        <h2>Excluded fighters</h2>
+        <p class="hint">Checked fighters are removed from draft, bans and tips (e.g. ones nobody owns).</p>
+        <div class="controls-row">
+          <button type="button" id="btn-pool-default" class="btn secondary">Defaults</button>
+          <button type="button" id="btn-pool-all" class="btn secondary">Clear all</button>
+        </div>
+        <p id="pool-tab-count" class="hint"></p>
+        <div class="search-wrap">
+          <input type="search" id="pool-search" class="search" placeholder="Search fighters…" autocomplete="off" />
+        </div>
+        <div id="pool-list" class="pool-list"></div>
+      </section>
+      <p class="footer">
+        Stats: <a href="https://www.tabletopleague.com/games/unmatched/stats/characters" target="_blank" rel="noopener">UMLeague · Tabletop League</a>
+        <br /><span id="data-updated"></span>
+      </p>
+    </div>
+  </main>
+
+  <nav class="tabbar" role="tablist">
+    <button type="button" class="tab active" data-tab="draft" role="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/></svg>
+      Draft
+    </button>
+    <button type="button" class="tab" data-tab="pool" role="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>
+      Excluded
+    </button>
   </nav>
 
-  <div id="panel-draft" class="tab-panel">
-    <section class="panel phase-panel">
-      <div id="phase-label" class="phase-label">Loading…</div>
-      <div class="controls-row">
-        <label>
-          You are
-          <select id="leader-role">
-          <option value="me">First pick</option>
-          <option value="opp">Second pick</option>
-          </select>
-        </label>
-        <button type="button" id="btn-reset" class="btn danger">Reset</button>
-      </div>
-      <p class="hint setup-hint">8 picks alternating, then bans.</p>
-      <p id="pool-count" class="hint setup-hint"></p>
-    </section>
-
-    <section class="panel teams-panel">
-      <div class="team">
-        <h2>Your team</h2>
-        <p id="my-team" class="team-list">—</p>
-        <h3>Banned from your roster</h3>
-        <p id="my-bans" class="ban-list">—</p>
-      </div>
-      <div class="team">
-        <h2>Opponent</h2>
-        <p id="opp-team" class="team-list">—</p>
-        <h3>Banned from their roster</h3>
-        <p id="opp-bans" class="ban-list">—</p>
-      </div>
-      <p id="secret-status" class="secret-status" hidden></p>
-    </section>
-
-    <section class="panel">
-      <h2>Recommendations</h2>
-      <ol id="rec-list" class="rec-list"></ol>
-    </section>
-
-    <section class="panel">
-      <h2>Pick hero</h2>
-      <input type="search" id="search" class="search" placeholder="Search…" autocomplete="off" />
-      <div id="hero-grid" class="hero-grid"></div>
-      <p class="hint">Your turn: tap a hero. Opponent's turn: tap their choice.</p>
-    </section>
-  </div>
-
-  <div id="panel-pool" class="tab-panel" hidden>
-    <section class="panel">
-      <h2>Excluded fighters</h2>
-      <p class="hint">Checked = not in your pool (no draft, bans, or tips).</p>
-      <div class="controls-row">
-        <button type="button" id="btn-pool-default" class="btn secondary">Defaults</button>
-        <button type="button" id="btn-pool-all" class="btn secondary">Clear all</button>
-      </div>
-      <p id="pool-tab-count" class="hint pool-tab-count"></p>
-      <input type="search" id="pool-search" class="search" placeholder="Search fighters…" autocomplete="off" />
-      <div id="pool-list" class="pool-list"></div>
-    </section>
-  </div>
-
-  <footer class="footer">
-    <a href="https://www.tabletopleague.com/games/unmatched/stats/characters" target="_blank" rel="noopener">UMLeague · Tabletop League</a>
-  </footer>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script type="module" src="js/app.js"></script>
 </body>

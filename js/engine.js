@@ -90,11 +90,30 @@ export function opponentLikelyRoster(
   return { roster, weights };
 }
 
+/** Pseudo-games used to shrink thin matchup samples toward the tier-based prior. */
+export const PRIOR_GAMES = 12;
+
+/** Expected win rate of `hero` vs `opp` from overall strength (BT / overall WR). */
+export function matchupPrior(hero, opp, heroStats, tierList) {
+  const a = heroStrength(hero, heroStats, tierList);
+  const b = heroStrength(opp, heroStats, tierList);
+  return Math.min(0.8, Math.max(0.2, 0.5 + (a - b)));
+}
+
 /**
  * Weighted Σ(win% × plays × pickWeight) / Σ(plays × pickWeight).
  * pickWeights: who on `team` is likely to be played / targeted (not equal average).
+ * prior(hero, opp): optional expected rate; each matchup is smoothed as
+ *   (wins + PRIOR_GAMES·prior) / (plays + PRIOR_GAMES), so 1–0 records don't read as 100%.
  */
-export function scoreVsTeamWeighted(hero, team, matchups, plays, pickWeights = null) {
+export function scoreVsTeamWeighted(
+  hero,
+  team,
+  matchups,
+  plays,
+  pickWeights = null,
+  prior = null
+) {
   if (!team.length) return { rate: null, games: 0 };
 
   const fallback =
@@ -102,27 +121,38 @@ export function scoreVsTeamWeighted(hero, team, matchups, plays, pickWeights = n
     Object.fromEntries(team.map((h) => [h, 1 / team.length]));
 
   let weighted = 0;
+  let weight = 0;
   let games = 0;
   for (const opp of team) {
-    const p = getPlays(hero, opp, plays);
-    if (p <= 0) continue;
-    const rate = getWinRate(hero, opp, matchups, plays);
-    if (rate == null) continue;
+    if (opp === hero) continue;
     const w = fallback[opp] ?? 1 / team.length;
-    weighted += rate * p * w;
-    games += p * w;
+    const p = getPlays(hero, opp, plays);
+    const rate = p > 0 ? getWinRate(hero, opp, matchups, plays) : null;
+    if (prior) {
+      const pr = prior(hero, opp);
+      const n = rate == null ? 0 : p;
+      const smoothed = ((rate ?? 0) * n + pr * PRIOR_GAMES) / (n + PRIOR_GAMES);
+      const wt = (n + PRIOR_GAMES) * w;
+      weighted += smoothed * wt;
+      weight += wt;
+      games += n * w;
+    } else if (rate != null) {
+      weighted += rate * p * w;
+      weight += p * w;
+      games += p * w;
+    }
   }
 
-  if (games > 0) {
-    return { rate: weighted / games, games: Math.round(games) };
+  if (weight > 0 && (games > 0 || prior)) {
+    return { rate: weighted / weight, games: Math.round(games) };
   }
   return { rate: null, games: 0 };
 }
 
 /** Weighted strength vs a pool (early draft). */
-export function overallStrengthWeighted(hero, pool, matchups, plays) {
+export function overallStrengthWeighted(hero, pool, matchups, plays, prior = null) {
   const opponents = pool.filter((h) => h !== hero);
-  return scoreVsTeamWeighted(hero, opponents, matchups, plays);
+  return scoreVsTeamWeighted(hero, opponents, matchups, plays, null, prior);
 }
 
 /** UMLeague overall win rate for this fighter (0–1), or null. */
@@ -300,6 +330,7 @@ export function getRecommendations({
   limit = RECOMMENDATION_LIMIT,
 }) {
   const oppTurn = actor === "opp";
+  const prior = (h, o) => matchupPrior(h, o, heroStats, tierList);
 
   const myWeights = teamPickWeights(myTeam, heroStats, tierList);
   const banPhaseOppRoster = opponentLikelyRoster(
@@ -334,14 +365,15 @@ export function getRecommendations({
               myTeam,
               matchups,
               plays,
-              myWeights
+              myWeights,
+              prior
             );
             likelyNote = formatLikelyTargets(myTeam, myWeights, {
               ...likelyOpts,
               oppTeam: myTeam,
             });
           } else {
-            weighted = overallStrengthWeighted(hero, allHeroes, matchups, plays);
+            weighted = overallStrengthWeighted(hero, allHeroes, matchups, plays, prior);
           }
         } else {
           vsRoster = oppRosterForPick.roster.length > 0;
@@ -352,7 +384,8 @@ export function getRecommendations({
               oppRosterForPick.roster,
               matchups,
               plays,
-              oppRosterForPick.weights
+              oppRosterForPick.weights,
+              prior
             );
             likelyNote = formatLikelyTargets(
               oppRosterForPick.roster,
@@ -360,7 +393,7 @@ export function getRecommendations({
               { ...likelyOpts, oppTeam }
             );
           } else {
-            weighted = overallStrengthWeighted(hero, allHeroes, matchups, plays);
+            weighted = overallStrengthWeighted(hero, allHeroes, matchups, plays, prior);
           }
         }
         break;
@@ -373,7 +406,8 @@ export function getRecommendations({
             banPhaseOppRoster.roster,
             matchups,
             plays,
-            banPhaseOppRoster.weights
+            banPhaseOppRoster.weights,
+            prior
           );
           likelyNote = formatLikelyTargets(
             banPhaseOppRoster.roster,
@@ -387,7 +421,8 @@ export function getRecommendations({
             myTeam,
             matchups,
             plays,
-            myWeights
+            myWeights,
+            prior
           );
           likelyNote = formatLikelyTargets(myTeam, myWeights, {
             ...likelyOpts,
@@ -404,7 +439,8 @@ export function getRecommendations({
             banPhaseOppRoster.roster,
             matchups,
             plays,
-            banPhaseOppRoster.weights
+            banPhaseOppRoster.weights,
+            prior
           );
           likelyNote = formatLikelyTargets(
             banPhaseOppRoster.roster,
@@ -418,7 +454,8 @@ export function getRecommendations({
             banPhaseOppRoster.roster,
             matchups,
             plays,
-            banPhaseOppRoster.weights
+            banPhaseOppRoster.weights,
+            prior
           );
           likelyNote = formatLikelyTargets(
             banPhaseOppRoster.roster,
@@ -431,25 +468,30 @@ export function getRecommendations({
         return { hero, score: null, reason: "", games: 0 };
     }
 
-    const resolved = applyTierPriority(
-      resolveScore(
-        weighted.rate,
-        weighted.games,
-        hero,
-        heroStats,
-        tierList,
-        vsRoster
-      ),
-      {
-        mode,
-        forUserPick: !oppTurn,
-      }
+    const base = resolveScore(
+      weighted.rate,
+      weighted.games,
+      hero,
+      heroStats,
+      tierList,
+      vsRoster
     );
+    const resolved = applyTierPriority(base, {
+      mode,
+      forUserPick: !oppTurn,
+    });
     return {
       hero,
       score: resolved.rate,
-      reason: formatReason(label, resolved, likelyNote),
+      reason: formatReason(label, { ...resolved, rate: base.rate }, likelyNote),
       games: resolved.games,
+      pct: base.rate,
+      matchupRate: weighted.rate,
+      label,
+      note: likelyNote,
+      tier: resolved.tier,
+      btRate: resolved.btRate,
+      overallRate: resolved.overallRate,
     };
   });
 
