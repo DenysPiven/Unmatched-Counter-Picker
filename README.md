@@ -38,7 +38,7 @@ python3 scripts/fetch-matchups.py
 
 ## Excluded
 
-**Excluded** tab: check fighters / maps to remove from the pool. Fighter **Defaults** = Sherlock, Elektra, Doctor Strange, Deadpool, Buffy, Angel, Spike, Willow.
+**Excluded** tab: tap the **boxes** you own (Battle of Legends, Cobble & Fog, Marvel sets, Hellboy, …) to add or remove all their fighters and maps at once (`js/boxes.js`), then fine-tune single fighters / maps. Fighter **Defaults** = Sherlock, Elektra, Doctor Strange, Deadpool, Buffy, Angel, Spike, Willow.
 
 Matchup data uses recorded league games (`matchups.csv` + `plays.csv`, per-map `maps.csv`), smoothed toward tier-based priors. Fighter names, overall stats, and **Bradley-Terry tiers** are in `data/heroes.csv`.
 

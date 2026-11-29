@@ -85,6 +85,16 @@
 
     <div id="panel-pool" class="tab-panel" hidden>
       <section class="panel">
+        <h2>Your boxes</h2>
+        <p class="hint">Tap a box to add or remove all its fighters and maps. Fine-tune single fighters and maps below.</p>
+        <div class="controls-row">
+          <button type="button" id="btn-boxes-all" class="btn secondary">All boxes</button>
+          <button type="button" id="btn-boxes-none" class="btn secondary">No boxes</button>
+        </div>
+        <p id="boxes-count" class="hint"></p>
+        <div id="box-list" class="box-list"></div>
+      </section>
+      <section class="panel">
         <h2>Excluded fighters</h2>
         <p class="hint">Checked fighters are removed from draft, bans and tips (e.g. ones nobody owns).</p>
         <div class="controls-row">

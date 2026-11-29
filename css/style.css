@@ -840,3 +840,72 @@ svg {
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
+
+/* ---------- Boxes ---------- */
+
+.box-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.box-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.box-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 2px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #12151c;
+}
+
+.box-row[data-state="owned"] .box-check {
+  background: var(--me);
+  border-color: var(--me);
+}
+
+.box-row[data-state="partial"] .box-check {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+.box-row[data-state="none"] {
+  opacity: 0.6;
+  border-style: dashed;
+}
+
+.box-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.box-name {
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.box-items {
+  font-size: 0.74rem;
+  color: var(--muted);
+  line-height: 1.3;
+}

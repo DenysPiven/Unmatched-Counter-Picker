@@ -9,6 +9,7 @@ import {
   stepIsHeroChoice,
 } from "./flow.js";
 import { chooseRecs, mapRecs, vetoAdvice, headToHead } from "./endgame.js";
+import { BOXES } from "./boxes.js";
 import {
   loadExcluded,
   isExcluded,
@@ -744,7 +745,84 @@ function renderPoolTab() {
       })
     );
   }
+  renderBoxes();
   renderPoolCount();
+}
+
+/* ---------------- Boxes ---------------- */
+
+function boxItems(box) {
+  const fighters = box.fighters.filter((h) => DATA.heroes[h]);
+  const maps = box.maps.filter((m) => DATA.maps.includes(m));
+  return { fighters, maps };
+}
+
+/** "owned" = every fighter + map included, "none" = all excluded, else "partial". */
+function boxState(box) {
+  const { fighters, maps } = boxItems(box);
+  const total = fighters.length + maps.length;
+  const on =
+    fighters.filter((h) => !isExcluded(h)).length +
+    maps.filter((m) => !isMapExcluded(m)).length;
+  if (on === total) return "owned";
+  if (on === 0) return "none";
+  return "partial";
+}
+
+function setBox(box, owned) {
+  const { fighters, maps } = boxItems(box);
+  // Keep items that another fully owned box also contains (e.g. Bruce Lee).
+  const keepF = new Set();
+  const keepM = new Set();
+  if (!owned) {
+    for (const b of BOXES) {
+      if (b === box || boxState(b) !== "owned") continue;
+      b.fighters.forEach((h) => keepF.add(h));
+      b.maps.forEach((m) => keepM.add(m));
+    }
+  }
+  for (const h of fighters) if (!keepF.has(h)) setExcluded(h, !owned);
+  for (const m of maps) if (!keepM.has(m)) setMapExcluded(m, !owned);
+}
+
+function setAllBoxes(owned) {
+  for (const h of allHeroSlugs()) setExcluded(h, !owned);
+  for (const m of DATA.maps) setMapExcluded(m, !owned);
+  renderPoolTab();
+  render();
+}
+
+function renderBoxes() {
+  const list = $("#box-list");
+  list.replaceChildren();
+  let owned = 0;
+  for (const box of BOXES) {
+    const state = boxState(box);
+    if (state === "owned") owned++;
+    const btn = el("button", "box-row");
+    btn.type = "button";
+    btn.dataset.state = state;
+    btn.setAttribute("aria-pressed", String(state === "owned"));
+    const { fighters, maps } = boxItems(box);
+    const text = el("span", "box-text");
+    text.append(
+      el("span", "box-name", box.name),
+      el(
+        "span",
+        "box-items",
+        [fighters.map(heroLabel).join(", "), maps.join(", ")].filter(Boolean).join(" · ")
+      )
+    );
+    const mark = state === "owned" ? "✓" : state === "partial" ? "–" : "";
+    btn.append(el("span", "box-check", mark), text);
+    btn.addEventListener("click", () => {
+      setBox(box, state !== "owned");
+      renderPoolTab();
+      render();
+    });
+    list.appendChild(btn);
+  }
+  $("#boxes-count").textContent = `${owned} of ${BOXES.length} boxes fully selected`;
 }
 
 function renderPoolCount() {
@@ -796,6 +874,8 @@ function bindUi() {
     render();
   });
   $("#pool-search").addEventListener("input", renderPoolTab);
+  $("#btn-boxes-all").addEventListener("click", () => setAllBoxes(true));
+  $("#btn-boxes-none").addEventListener("click", () => setAllBoxes(false));
 
   $("#btn-reset").addEventListener("click", () => {
     if (confirm("Reset the whole match?")) resetAll();
